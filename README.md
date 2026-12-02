@@ -1,66 +1,52 @@
-# Pepper receptionist
+# Pepper GPT Live receptionist
 
-Code for the paper's experiment: Pepper, a humanoid robot, works as a
-receptionist in Building E of CTU FEE. A LiveKit voice agent listens
-through a USB microphone, answers with OpenAI cloud models, speaks
-through Pepper's speakers and gestures through the robot bridge.
-Everything runs on one Raspberry Pi 5 with Docker Compose.
+Speak into the USB microphone attached to the Raspberry Pi. GPT Live 1.1 hears
+the visitor through LiveKit and streams its reply to Pepper’s speakers. For
+greetings and other moments where movement fits, the voice model delegates
+to a Responses backend. That model can call `play_gesture` with one of four
+choices: `greet`, `affirm`, `deny`, or `explain`. The worker maps each choice
+to one silent Pepper animation and logs whether the robot bridge queued it.
+
+## Run on the Pi
+
+From the repository root, copy `.env_example` to `.env` on first setup. Set
+`OPENAI_API_KEY` to a key with access to the voice and backend models.
+Set `USER_MIC_DEVICE` to the USB input device name (default `DJI`).
+Set `PEPPER_SSH_HOST` and `PEPPER_QI_URL` to the same Pepper, and configure
+`PEPPER_SSH_USER` and `PEPPER_SSH_PASSWORD` for speaker playback. The
+`bridge` service needs the Pi’s local NAOqi SDK and library paths mounted
+as shown in [the Compose file](docker/docker-compose.yml).
+
+```bash
+./start-conversation.sh
+```
+
+The launcher waits for a Pi capture input, starts the services, reopens the
+microphone, and prints capture levels and worker and playback events. Press
+Ctrl+C to stop the conversation. Run the same script for the next visitor.
+
+After the first audio frame appears, say “Hello Pepper, can you wave to me?” into the Pi microphone. Listen for
+the reply from Pepper and watch for the wave. The agent log should show
+`gesture=greet clip=Hey_1 http=200 queued=True` when the bridge accepts
+the movement. Spoken conversation can continue if the bridge is offline.
+
+Stop the stack with `docker compose --env-file .env -f docker/docker-compose.yml down`.
 
 ## Services
 
-All services are defined in [docker/docker-compose.yml](docker/docker-compose.yml).
+| Service | Role |
+|---|---|
+| `agent` | [GPT Live voice worker and gesture tool](voice-agent/src/agent_gpt_live.py) |
+| `livekit`, `orchestrator`, `dispatcher` | Host the room, issue participant tokens, and dispatch the worker |
+| `user-client` | Capture the Pi microphone and use the agent audio track for echo cancellation |
+| `audio-bridge` | Forward agent audio to Pepper over SSH and play it with paplay |
+| `bridge` | Run Pepper animations through NAOqi |
+| `tablet-server` | Serve Pepper’s tablet UI |
 
-| Service | Entrypoint | Role |
-|---|---|---|
-| `livekit` | `livekit/livekit-server` image | Media server |
-| `orchestrator` | [services/src/orchestrator.py](services/src/orchestrator.py) | Creates the fixed `pepper-experiment` room and writes tokens to `services/data/token-latest.json` |
-| `agent` | [voice-agent/src/agent.py](voice-agent/src/agent.py) | Default agent: STT → LLM → TTS cascade with inline gesture tags |
-| `agent-realtime` | [voice-agent/src/agent_realtime.py](voice-agent/src/agent_realtime.py) | Speech-to-speech variant (profile `realtime`) |
-| `dispatcher` | [services/src/dispatcher.py](services/src/dispatcher.py) | Keeps one agent dispatched into the room |
-| `user-client` | [services/src/user_client.py](services/src/user_client.py) | USB mic + WebRTC AEC3 → LiveKit |
-| `audio-bridge` | [services/src/audio_bridge.py](services/src/audio_bridge.py) | Agent audio → ssh + paplay → Pepper speakers |
-| `tablet-server` | [services/src/tablet_server.py](services/src/tablet_server.py) | Tablet UI (transcript, state) |
-| `bridge` | [robot/src/bridge.py](robot/src/bridge.py) | HTTP → NAOqi: gestures, head, LEDs, volume, tablet |
-| `safe-startup` | [robot/scripts/safe_startup_watchdog.py](robot/scripts/safe_startup_watchdog.py) | Boot-time pose and volume watchdog |
-
-The agent's tools live in [voice-agent/src/tools/](voice-agent/src/tools/) (the realtime agent's two in `tools/realtime/`).
-The on-robot safe-startup package and its deploy script are in [robot/onboard/](robot/onboard/).
-
-## Start
-
-```bash
-cp .env_example .env          # then fill in OPENAI_API_KEY and the LiveKit keys
-docker compose -f docker/docker-compose.yml up -d --build
-docker compose -f docker/docker-compose.yml logs -f agent
-docker compose -f docker/docker-compose.yml down
-```
-
-To use the realtime agent instead, stop `agent` and run:
-
-```bash
-AGENT_NAME=pepper-agent-realtime \
-  docker compose --profile realtime -f docker/docker-compose.yml up -d
-```
-
-The `bridge` and `safe-startup` containers need the NAOqi Python SDK (`qi`).
-It is not a pip package; compose bind-mounts a local build from the paths
-set in the compose file.
-
-## Environment
-
-| Variable | Used by | Meaning |
-|---|---|---|
-| `OPENAI_API_KEY` | agents | OpenAI key |
-| `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_KEYS` | all | LiveKit credentials (`LIVEKIT_KEYS="key: secret"`) |
-| `OPENAI_LLM_MODEL` | `agent` | LLM (default `gpt-5.4-mini`) |
-| `AGENT_LANG` | `agent` | Agent language (default `en`) |
-| `ENABLE_INLINE_GESTURES` | `agent` | `1` = gesture tags on, `0` = no gestures |
-| `LOCAL_VAD_THRESHOLD`, `LOCAL_VAD_MIN_SPEECH` | `agent` | Silero VAD tuning |
-| `AGENT_NAME` | agents, dispatcher | Worker name the dispatcher targets |
-| `REALTIME_MODEL`, `REALTIME_VOICE` | `agent-realtime` | Realtime model and voice |
-| `PEPPER_QI_URL` | `bridge`, `safe-startup` | NAOqi endpoint, e.g. `tcp://<pepper-ip>:9559` |
-| `PEPPER_SSH_HOST`, `PEPPER_SSH_USER`, `PEPPER_SSH_PASSWORD` | `audio-bridge` | SSH target for audio playback |
-| `PEPPER_OUTPUT_VOLUME`, `PEPPER_SAFE_STARTUP_VOLUME` | `bridge`, `safe-startup` | Speaker volume (0–100) |
+The worker uses `gpt-live-1.1`, the `marin` voice, and `gpt-5.6-luna`
+for gesture selection. The corresponding settings are `GPT_LIVE_MODEL`,
+`GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
+follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)
 
 ## Animation catalog
 

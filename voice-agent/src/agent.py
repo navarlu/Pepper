@@ -14,8 +14,11 @@ few hundred ms of TTS buffer.
     `services/src/user_client.py`, so the mic stays open.
   * Tools: find_path_to_room, lookup_person, mensa_menu,
     subject_schedule, get_time, end_conversation (see `STREAMING_TOOLS`).
-  * With ENABLE_INLINE_GESTURES=1, `llm_node` strips `[AnimationName]`
-    tags from the token stream and dispatches them to the robot bridge.
+  * Unless GESTURE_MODE=off, `llm_node` strips `[AnimationName]` tags
+    from the token stream and dispatches them to the robot bridge.
+    GESTURE_MODE picks the vocabulary (see `config.py`); the gesture
+    study runs this worker through `agent_gestures_random.py` (A) and
+    `agent_gestures_described.py` (B).
   * `allow_interruptions=True`: VAD-detected user speech can cut the
     agent off (barge-in).
 
@@ -84,23 +87,23 @@ from tools.utils._events import (  # noqa: E402
 import session_state  # noqa: E402
 
 from bridge_client import post_head_lock  # noqa: E402
-from config import ENABLE_INLINE_GESTURES  # noqa: E402
+from config import ENABLE_INLINE_GESTURES, GESTURE_MODE  # noqa: E402
 
 # Inline gesture layer (see tools/utils/_inline_gestures.py): the LLM
-# starts every sentence with an [AnimationName] tag; llm_node strips the
-# tags from the token stream (so TTS never speaks them) and dispatches
-# each one to the robot bridge through the shared animation queue.
+# starts every sentence with a gesture tag; llm_node strips the tags
+# from the token stream (so TTS never speaks them) and dispatches each
+# one to the robot bridge through the shared animation queue.
 if ENABLE_INLINE_GESTURES:
     from livekit.agents.llm import ChatChunk, ChoiceDelta  # noqa: E402
-    from tools.utils._animation import trigger_animation_exact  # noqa: E402
     from tools.utils._inline_gestures import (  # noqa: E402
-        INLINE_GESTURES_PROMPT_SECTION,
         InlineGestureParser,
-        gesture_has_sound,
+        build_vocabulary,
     )
 
-    ACTIVE_SYSTEM_PROMPT = SYSTEM_PROMPT + INLINE_GESTURES_PROMPT_SECTION
+    GESTURE_VOCABULARY = build_vocabulary(GESTURE_MODE)
+    ACTIVE_SYSTEM_PROMPT = SYSTEM_PROMPT + GESTURE_VOCABULARY.prompt_section
 else:
+    GESTURE_VOCABULARY = None
     ACTIVE_SYSTEM_PROMPT = SYSTEM_PROMPT
 
 STREAMING_TOOLS = [
@@ -194,7 +197,8 @@ print(
     f"[agent] booted, waiting for dispatch "
     f"(livekit_url={os.environ.get('LIVEKIT_URL', 'unset')} "
     f"agent_name={AGENT_NAME} "
-    f"stt={STT_MODEL} llm={LLM_MODEL} tts={TTS_MODEL} voice={TTS_VOICE})",
+    f"stt={STT_MODEL} llm={LLM_MODEL} tts={TTS_MODEL} voice={TTS_VOICE} "
+    f"gesture_mode={GESTURE_MODE})",
     flush=True,
 )
 
@@ -279,16 +283,11 @@ class StreamingAgent(Agent):
         })
         t0 = time.monotonic()
         chunks = 0
-        parser = None
-        if ENABLE_INLINE_GESTURES:
-            def _fire_gesture(gesture_name: str) -> None:
-                print(f"  [gest] tag fired {gesture_name}", flush=True)
-                trigger_animation_exact(
-                    gesture_name,
-                    sound_off=gesture_has_sound(gesture_name),
-                )
-
-            parser = InlineGestureParser(_fire_gesture)
+        parser = (
+            InlineGestureParser(GESTURE_VOCABULARY)
+            if GESTURE_VOCABULARY is not None
+            else None
+        )
         try:
             async for chunk in Agent.default.llm_node(
                 self, chat_ctx, tools_passed, model_settings,
@@ -315,7 +314,8 @@ class StreamingAgent(Agent):
         finally:
             if parser is not None and (parser.fired or parser.misses):
                 print(
-                    f"  [gest] turn summary fired={parser.fired} "
+                    f"  [gest] turn summary mode={GESTURE_MODE} "
+                    f"fired={parser.fired} picked={parser.picked} "
                     f"misses={[m[0] for m in parser.misses]}",
                     flush=True,
                 )
@@ -323,7 +323,12 @@ class StreamingAgent(Agent):
                 "turn_id": turn_id,
                 "elapsed_ms": int((time.monotonic() - t0) * 1000),
                 "chunks": chunks,
+                "gesture_mode": GESTURE_MODE,
                 "gesture_tags_fired": parser.fired if parser else [],
+                "gesture_variants_picked": parser.picked if parser else [],
+                # Unfiltered model output (tags included) — pairs each
+                # gesture with the sentence it opened.
+                "raw_text": parser.raw_text if parser else None,
             })
 
     async def tts_node(
@@ -605,6 +610,7 @@ async def entrypoint(ctx: JobContext) -> None:
         "tts_voice": TTS_VOICE,
         "tts_response_format": TTS_RESPONSE_FORMAT,
         "lang": LANG,
+        "gesture_mode": GESTURE_MODE,
     }
 
     # ── Per-turn observability ───────────────────────────────────────
@@ -833,9 +839,33 @@ async def entrypoint(ctx: JobContext) -> None:
                 shutdown_mode["mode"] = "drain"
                 shutdown_event.set()
 
+    # Track/participant lifecycle — shows whether the agent is actually
+    # subscribed to the user's mic (and re-subscribes after a
+    # user-client restart), which the VAD log alone cannot tell.
+    @ctx.room.on("track_subscribed")
+    def _on_track_subscribed(track, publication, participant):
+        print(
+            f"  [ROOM] track_subscribed from={participant.identity} "
+            f"kind={track.kind} source={publication.source} sid={publication.sid}",
+            flush=True,
+        )
+
+    @ctx.room.on("track_unsubscribed")
+    def _on_track_unsubscribed(track, publication, participant):
+        print(
+            f"  [ROOM] track_unsubscribed from={participant.identity} "
+            f"kind={track.kind} sid={publication.sid}",
+            flush=True,
+        )
+
+    @ctx.room.on("participant_connected")
+    def _on_participant_joined(p):
+        print(f"  [ROOM] participant_connected identity={p.identity}", flush=True)
+
     @ctx.room.on("participant_disconnected")
     def _on_participant_left(p):
         identity = str(getattr(p, "identity", "") or "")
+        print(f"  [ROOM] participant_disconnected identity={identity}", flush=True)
         if identity == RECORDER_IDENTITY:
             logger.info("recorder disconnected — shutting down job")
             shutdown_event.set()
@@ -891,9 +921,9 @@ async def entrypoint(ctx: JobContext) -> None:
     # exactly which SYSTEM_PROMPT, greeting splice, and tool
     # descriptions the model receives this session.
     gesture_note = (
-        f"\n[... + inline-gesture section with animation catalog, "
+        f"\n[... + inline-gesture section (GESTURE_MODE={GESTURE_MODE}), "
         f"{len(ACTIVE_SYSTEM_PROMPT) - len(SYSTEM_PROMPT)} chars omitted "
-        f"from dump (ENABLE_INLINE_GESTURES=1) ...]"
+        f"from dump ...]"
         if ENABLE_INLINE_GESTURES
         else ""
     )
@@ -990,7 +1020,7 @@ def _prewarm(_) -> None:
     logger.info("prewarm_done total=%.2fs", time.monotonic() - t0)
 
 
-if __name__ == "__main__":
+def main() -> None:
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,
@@ -1002,3 +1032,7 @@ if __name__ == "__main__":
             max_retry=2**31 - 1,
         )
     )
+
+
+if __name__ == "__main__":
+    main()

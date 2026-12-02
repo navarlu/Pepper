@@ -30,11 +30,24 @@ def _env_bool(name: str, default: bool) -> bool:
     return value.strip().lower() in ("1", "true", "yes", "on")
 
 
-# Inline gesture tags (agent.py only): the LLM starts every
-# sentence with an [AnimationName] tag from the annotated 390-clip
-# catalog; llm_node strips the tags and dispatches them to the bridge.
-# See tools/utils/_inline_gestures.py. Set 0 for a no-gesture baseline.
-ENABLE_INLINE_GESTURES = _env_bool("ENABLE_INLINE_GESTURES", True)
+# Inline gesture tags (agent.py only): the LLM starts every sentence
+# with a gesture tag; llm_node strips the tags and dispatches them to
+# the bridge. See tools/utils/_inline_gestures.py. GESTURE_MODE picks
+# the vocabulary the LLM sees:
+#   catalog   — full annotated 390-clip catalog (default `agent` service)
+#   random    — gesture-study condition A: ANIMATION_GROUPS category
+#               names only, variant picked at random (agent_gestures_random.py)
+#   described — gesture-study condition B: every ANIMATION_GROUPS variant
+#               with its VLM description (agent_gestures_described.py)
+#   off       — no gestures (same as ENABLE_INLINE_GESTURES=0)
+GESTURE_MODES = ("catalog", "random", "described", "off")
+GESTURE_MODE = _env_str(
+    "GESTURE_MODE",
+    "catalog" if _env_bool("ENABLE_INLINE_GESTURES", True) else "off",
+).lower()
+if GESTURE_MODE not in GESTURE_MODES:
+    raise ValueError(f"GESTURE_MODE={GESTURE_MODE!r}, expected one of {GESTURE_MODES}")
+ENABLE_INLINE_GESTURES = GESTURE_MODE != "off"
 
 # Robot bridge (voice-agent -> robot/src/bridge.py).
 ANIMATION_BRIDGE_URL = _env_str("ANIMATION_BRIDGE_URL", "http://127.0.0.1:5000")

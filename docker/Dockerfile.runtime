@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -21,5 +21,10 @@ RUN python -m venv /opt/venv && /opt/venv/bin/pip install --no-cache-dir uv
 
 WORKDIR /workspace
 
+FROM base AS gpt-live
+COPY voice-agent/requirements-gpt-live.txt /tmp/requirements.txt
+RUN uv pip install --python /opt/venv/bin/python --no-cache-dir -r /tmp/requirements.txt
+
+FROM base AS runtime
 COPY requirements.txt /tmp/requirements.txt
 RUN uv pip install --python /opt/venv/bin/python --no-cache-dir -r /tmp/requirements.txt

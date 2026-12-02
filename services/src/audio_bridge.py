@@ -55,7 +55,7 @@ from config import (
     SILENCE_GATE_TRACE,
     TOKEN_POLL_INTERVAL,
 )
-from session import SessionWatcher, post_debug_event
+from session import SessionWatcher, is_agent_participant, post_debug_event
 
 PAPLAY_RESPAWN_BACKOFF_SEC = 2.0
 TOPIC_SPEECH = "pepper.speech"
@@ -375,12 +375,6 @@ class AudioBridge:
 
     # ── LiveKit ──
 
-    def _is_agent_like_participant(self, participant, identity: str) -> bool:
-        if identity.startswith("agent-"):
-            return True
-        kind_text = str(getattr(participant, "kind", "") or "").upper()
-        return "AGENT" in kind_text
-
     def _should_forward_audio(self, participant) -> tuple[bool, str]:
         identity = str(getattr(participant, "identity", "") or "")
         if identity == LISTENER_IDENTITY:
@@ -391,7 +385,7 @@ class AudioBridge:
             return False, "explicit_identity_mismatch"
         if self.target_identity and identity == self.target_identity:
             return True, "token_identity_match"
-        if self._is_agent_like_participant(participant, identity):
+        if is_agent_participant(participant):
             return True, "agent_like_fallback"
         return False, "not_agent_like"
 

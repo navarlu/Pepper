@@ -19,9 +19,18 @@ import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+from livekit import rtc
+
 from config import LIVEKIT_SESSION_FILE, TOKEN_POLL_INTERVAL
 
 SESSION_FILE = Path(LIVEKIT_SESSION_FILE)
+
+
+def is_agent_participant(participant) -> bool:
+    return (
+        participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_AGENT
+        or participant.identity.startswith("agent-")
+    )
 
 
 class SessionWatcher:

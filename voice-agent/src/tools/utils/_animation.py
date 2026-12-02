@@ -231,6 +231,7 @@ def trigger_animation_exact(
     *,
     sound_off: bool = False,
     source: str = "inline_tag",
+    group: str | None = None,
 ) -> bool:
     """Enqueue an already-resolved catalog animation, bypassing the
     curated group/alias map.
@@ -240,18 +241,21 @@ def trigger_animation_exact(
     against `robot/data/animations.json` at bundle-build time — the
     curated `ANIMATION_TOOL_ALLOWED` set would wrongly reject them.
     Same queue/worker as `trigger_animation`, so tag gestures and
-    tool-arg gestures never overlap. Returns True if queued.
+    tool-arg gestures never overlap. `group` is the ANIMATION_GROUPS
+    category the variant was chosen from, when known — it lands in the
+    animation events for analysis. Returns True if queued.
     """
+    group = group or source
     _ensure_worker()
     assert _anim_queue is not None
     emit_experiment_event("animation_requested", {
         "emotion": variant_name,
-        "group": source,
+        "group": group,
         "variant_name": variant_name,
         "source_tool": source,
     })
     try:
-        _anim_queue.put_nowait((variant_name, source, source, sound_off))
+        _anim_queue.put_nowait((variant_name, group, source, sound_off))
         print(
             f"[anim] enqueued exact variant={variant_name} sound_off={sound_off} "
             f"qsize={_anim_queue.qsize()}/{_QUEUE_MAX}"
@@ -263,7 +267,7 @@ def trigger_animation_exact(
         )
         emit_experiment_event("animation_dropped", {
             "emotion": variant_name,
-            "group": source,
+            "group": group,
             "variant_name": variant_name,
             "reason": "queue_full",
             "source_tool": source,

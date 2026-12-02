@@ -19,6 +19,7 @@ import asyncio
 import contextlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -37,7 +38,7 @@ from config import (
     USER_MIC_RMS_THRESHOLD,
     USER_MIC_SAMPLE_RATE,
 )
-from session import SessionWatcher
+from session import SessionWatcher, is_agent_participant
 
 ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 TOPIC_CHAT = "lk.chat"
@@ -222,39 +223,18 @@ class UserAudioClient:
         # ── Agent-track subscription for AEC reference ──────────────
         # The room is created with `auto_subscribe=False` (see
         # `connect()` below) so we have to explicitly subscribe to the
-        # agent's audio track. Identity rule mirrors
-        # `audio_bridge.py::_should_forward_audio`: anything matching
-        # `agent-*` or with kind containing "AGENT". Track publications
+        # agent's audio track. Track publications
         # are surfaced via `track_published`; the actual track object
         # arrives via `track_subscribed` — and only then can we open
         # the AudioStream that drives the reference loop.
 
-        def _is_agent_like(participant) -> bool:
-            identity = str(getattr(participant, "identity", "") or "")
-            kind = str(getattr(participant, "kind", "") or "").upper()
-            return identity.startswith("agent-") or "AGENT" in kind
-
-        @room.on("track_published")
-        def _on_track_published(publication, participant) -> None:
-            if getattr(publication, "kind", None) != rtc.TrackKind.KIND_AUDIO:
-                return
-            if not _is_agent_like(participant):
-                return
-            identity = str(getattr(participant, "identity", "") or "")
-            print(
-                f"[user_client] agent audio published — subscribing "
-                f"identity={identity} sid={getattr(publication, 'sid', '')}"
-            )
-            try:
-                publication.set_subscribed(True)
-            except Exception as exc:
-                print(f"[user_client] set_subscribed failed: {exc!r}")
+        room.on("track_published", self._subscribe_to_agent_audio)
 
         @room.on("track_subscribed")
         def _on_track_subscribed(track, publication, participant) -> None:
             if getattr(track, "kind", None) != rtc.TrackKind.KIND_AUDIO:
                 return
-            if not _is_agent_like(participant):
+            if not is_agent_participant(participant):
                 return
             identity = str(getattr(participant, "identity", "") or "")
             track_sid = str(getattr(track, "sid", "") or "")
@@ -282,17 +262,16 @@ class UserAudioClient:
             if self._reference_present is not None:
                 self._reference_present.clear()
 
+    def _subscribe_to_agent_audio(self, publication, participant) -> None:
+        if publication.kind == rtc.TrackKind.KIND_AUDIO and is_agent_participant(participant):
+            publication.set_subscribed(True)
+
     def _agent_ready_for_text(self) -> bool:
         if not self.room:
             return False
         remote_participants = getattr(self.room, "remote_participants", None) or {}
         values = remote_participants.values() if hasattr(remote_participants, "values") else remote_participants
-        for participant in values:
-            identity = str(getattr(participant, "identity", "") or "")
-            kind = str(getattr(participant, "kind", "") or "")
-            if identity.startswith("agent-") or "AGENT" in kind.upper():
-                return True
-        return False
+        return any(is_agent_participant(participant) for participant in values)
 
     async def _report_component_status(
         self,
@@ -410,7 +389,7 @@ class UserAudioClient:
         except asyncio.CancelledError:
             pass
         finally:
-            if self._reference_present is not None:
+            if self._reference_present is not None and self._reference_track_sid == track_sid:
                 self._reference_present.clear()
             try:
                 await stream.aclose()
@@ -454,13 +433,10 @@ class UserAudioClient:
                 await self._report_debug_event("mic_level", level=rms)
             captured_rms = rms
             ref_on = bool(self._reference_present and self._reference_present.is_set())
-            if now - self._last_dbg_post_monotonic >= 0.1:
-                self._last_dbg_post_monotonic = now
-                print(
-                    f"[mic_dbg] muted={self.mic_muted} captured_rms={captured_rms:.4f} "
-                    f"aec={'on' if ref_on else 'off'}",
-                    flush=True,
-                )
+            # Post-AEC level of what was actually published this block —
+            # `captured_rms` is the raw mic, before AEC/NS/mute.
+            sent_sq_sum = 0.0
+            sent_samples = 0
 
             # 1. Resample 48 k → 16 k. Resampler takes int16 bytes via
             #    bytearray; returns AudioFrame list at the output rate.
@@ -508,6 +484,10 @@ class UserAudioClient:
                         samples_per_channel=APM_SAMPLES_PER_FRAME,
                     )
 
+                sent = np.frombuffer(bytes(af.data), dtype=np.int16).astype(np.float64) / 32768.0
+                sent_sq_sum += float(np.sum(np.square(sent)))
+                sent_samples += sent.size
+
                 try:
                     await self.source.capture_frame(af)
                 except Exception as exc:
@@ -526,6 +506,15 @@ class UserAudioClient:
             # Drop consumed bytes from the carry.
             if offset > 0:
                 del self._aec_carry[:offset]
+
+            if now - self._last_dbg_post_monotonic >= 0.1:
+                self._last_dbg_post_monotonic = now
+                sent_rms = (sent_sq_sum / sent_samples) ** 0.5 if sent_samples else 0.0
+                print(
+                    f"[mic_dbg] muted={self.mic_muted} captured_rms={captured_rms:.4f} "
+                    f"sent_rms={sent_rms:.4f} aec={'on' if ref_on else 'off'}",
+                    flush=True,
+                )
 
             # Rolling stats / activity reporting use the input-block RMS
             # (computed once in the InputStream callback) which is
@@ -600,6 +589,11 @@ class UserAudioClient:
             )
         )
         await room.connect(snapshot["wsUrl"], snapshot["token"], connect_options)
+        # The SDK seeds existing publications during connect without firing
+        # track_published. Restore the echo reference when the mic rejoins.
+        for participant in room.remote_participants.values():
+            for publication in participant.track_publications.values():
+                self._subscribe_to_agent_audio(publication, participant)
         local_identity = str(getattr(room.local_participant, "identity", "") or "")
         print(
             "[user_client] room.connect succeeded local_identity={}".format(
@@ -697,6 +691,16 @@ class UserAudioClient:
     async def _run_once(self) -> None:
         sd = self._resolve_sounddevice()
         self._log_devices(sd)
+        if self.test_mode != "connect-only":
+            try:
+                sd.check_input_settings(device=USER_MIC_DEVICE, channels=USER_MIC_CHANNELS,
+                                        samplerate=USER_MIC_SAMPLE_RATE, dtype="float32")
+            except (ValueError, sd.PortAudioError) as exc:
+                # PortAudio caches its ALSA device list for the process lifetime.
+                # Reopen it before joining the room so a late USB receiver can appear.
+                print(f"[user_client] waiting for microphone {USER_MIC_DEVICE!r}: {exc}", flush=True)
+                await asyncio.sleep(3)
+                os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
         self._reset_runtime_state()
         await self.connect()
         sender_task = asyncio.create_task(self._audio_sender_loop())
