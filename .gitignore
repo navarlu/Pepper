@@ -61,3 +61,11 @@ voice-agent/src/experiment/
 !/archive/ctu-demo/*/archive.sha256
 !/archive/ctu-demo/*/robot-files.sha256
 /.ctu-menu-enabled
+
+# Paper pipeline inputs and capture provenance. Raw and partial videos stay local.
+!/robot/data/animation_metadata/animations_with_sound.json
+!/robot/data/animation_metadata/recordings_manifest.json
+!/tools/animation_metadata/hello.wav
+/tools/animation_metadata/runs/
+/robot/data/animation_metadata/metadata/*.tmp
+/voice-agent/src/data/*.tmp

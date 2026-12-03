@@ -7,6 +7,20 @@ to a Responses backend. That model can call `play_gesture` with one of four
 choices: `greet`, `affirm`, `deny`, or `explain`. The worker maps each choice
 to one silent Pepper animation and logs whether the robot bridge queued it.
 
+## Use Pepper’s CTU menu
+
+Tap **Recepční FEL** on the Czech home page or **FEL Receptionist** on the
+English page. The loading screen changes to the conversation display. Speak
+into the Pi microphone when the agent is ready. Press either front bumper to
+end the session and return to CTU home.
+
+On the configured Pi, `.ctu-menu-enabled` selects menu mode.
+`pepper-ctu-mode.service` watches the robot’s focused activity and starts
+the conversation services when the receptionist is selected. To inspect the
+controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
+The original CTU package and restoration instructions are in
+`archive/ctu-demo/20261203T101845Z/` on the Pi.
+
 ## Run on the Pi
 
 From the repository root, copy `.env_example` to `.env` on first setup. Set
@@ -21,7 +35,10 @@ as shown in [the Compose file](docker/docker-compose.yml).
 ./start-conversation.sh
 ```
 
-The launcher waits for a Pi capture input, starts the services, reopens the
+In menu mode the launcher selects the same tablet app. Either front bumper or
+Ctrl+C returns to CTU home.
+
+In standalone mode the launcher waits for a Pi capture input, starts the services, reopens the
 microphone, and prints capture levels and worker and playback events. Press
 Ctrl+C to stop the conversation. Run the same script for the next visitor.
 
@@ -58,3 +75,6 @@ The inline-gesture layer reads
 [robot/scripts/build_agent_catalog.py](robot/scripts/build_agent_catalog.py)
 regenerates it from the per-animation annotation files in
 [robot/data/animation_metadata/metadata/](robot/data/animation_metadata/metadata/).
+
+To reproduce the paper dataset from an animation inventory, see the
+[recording and visual annotation pipeline](tools/animation_metadata/README.md).

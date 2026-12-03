@@ -16,9 +16,9 @@ METADATA_DIR = PROJECT_ROOT / "robot" / "data" / "animation_metadata" / "metadat
 OUTPUT_FILE = PROJECT_ROOT / "voice-agent" / "src" / "data" / "animation_catalog.json"
 
 
-def main() -> None:
+def build_catalog(paths, output_file: Path) -> None:
     entries = []
-    for path in sorted(METADATA_DIR.glob("*.json")):
+    for path in sorted(paths):
         d = json.loads(path.read_text(encoding="utf-8"))
         entries.append({
             "name": d["name"],
@@ -30,14 +30,20 @@ def main() -> None:
             "duration_s": d.get("duration_s"),
         })
     if not entries:
-        raise SystemExit(f"no metadata found in {METADATA_DIR}")
-    OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_FILE.write_text(
+        raise SystemExit("no annotations to bundle")
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    temporary = output_file.with_suffix(".json.tmp")
+    temporary.write_text(
         json.dumps(entries, ensure_ascii=False, indent=1) + "\n",
         encoding="utf-8",
     )
+    temporary.replace(output_file)
     with_sound = sum(1 for e in entries if e["has_sound"])
-    print(f"wrote {len(entries)} animations ({with_sound} with sound) -> {OUTPUT_FILE}")
+    print(f"wrote {len(entries)} animations ({with_sound} with sound) -> {output_file}")
+
+
+def main() -> None:
+    build_catalog(METADATA_DIR.glob("*.json"), OUTPUT_FILE)
 
 
 if __name__ == "__main__":
