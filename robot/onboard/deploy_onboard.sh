@@ -8,7 +8,7 @@ PACKAGE_ID="safe-startup-onboard"
 PACKAGE_FILE="safe-startup-onboard.pkg"
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-PACKAGE_DIR="$SCRIPT_DIR/safe_startup_pkg"
+PACKAGE_DIR="$SCRIPT_DIR/../../tools/pepper-safe-startup/package"
 BUILD_DIR=$(mktemp -d)
 TARGET="$PEPPER_USER@$PEPPER_HOST"
 
