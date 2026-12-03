@@ -115,6 +115,8 @@ async def entrypoint(ctx: JobContext) -> None:
     model = os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1')
     backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-luna')
     voice = os.getenv('GPT_LIVE_VOICE', 'marin')
+    selected_session = os.getenv('PEPPER_LLM_SESSION', '')
+    mode = selected_session.partition('-')[0]
     identity = os.getenv('USER_IDENTITY', 'user')
     session = AgentSession(llm=openai.realtime.GPTLiveModel(
         model=model,
@@ -135,12 +137,32 @@ async def entrypoint(ctx: JobContext) -> None:
             ))
 
     logger.info('Starting GPT-Live voice=%s model=%s backend=%s mic=%s', voice, model, backend, identity)
+    closed = asyncio.Event()
+    session.on("close", lambda *_: closed.set())
+    if mode:
+        logger.info("Tablet selected Mode %s", mode)
     await ctx.connect()
     await session.start(
         agent=Pepper(model),
         room=ctx.room,
         room_options=room_io.RoomOptions(participant_identity=identity, close_on_disconnect=True),
     )
+
+    if selected_session:
+        await ctx.wait_for_participant(identity=identity)
+        ready_file = Path(__file__).resolve().parents[2] / "services/data/llm-agent-ready"
+        first_ready = True
+        while not closed.is_set():
+            if session.agent_state in ("listening", "thinking", "speaking"):
+                if first_ready:
+                    ready_file.write_text(selected_session)
+                    first_ready = False
+                else:
+                    ready_file.touch()
+            try:
+                await asyncio.wait_for(closed.wait(), timeout=2)
+            except asyncio.TimeoutError:
+                pass
 
 
 if __name__ == '__main__':

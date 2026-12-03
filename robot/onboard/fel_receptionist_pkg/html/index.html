@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LLM</title>
+<link rel="stylesheet" href="/apps/demo_czc-10cb16/css/demostyle.css">
+<style>
+*{box-sizing:border-box} body{margin:0;color:#005eb8;font-family:Arial,sans-serif}
+header{height:70px;text-align:right;padding:10px 12px}
+header .button1{position:static;margin:4px;padding:7px 10px}
+header img{width:24px;height:24px;vertical-align:middle}
+main{text-align:center;padding:11vh 4vw 0}
+h1{font-size:38px;margin:0 0 26px;padding:0}
+.button{margin:10px;width:180px;height:62px;font-size:25px}
+[hidden]{display:none!important}
+#status{margin:16px 0;font-size:20px;height:25px}
+.orb{width:74px;height:74px;margin:25px auto;border-radius:50%;background:#c9dcec}
+.live .orb{background:#005eb8;animation:pulse 1.8s ease-in-out infinite;-webkit-animation:pulse 1.8s ease-in-out infinite}
+@-webkit-keyframes pulse{50%{-webkit-transform:scale(1.15);box-shadow:0 0 0 12px rgba(0,94,184,.12)}}
+@keyframes pulse{50%{transform:scale(1.15);box-shadow:0 0 0 12px rgba(0,94,184,.12)}}
+</style><script src="/libs/qi/2/qi.js"></script></head>
+<body><header>
+<button class="button1" id="home" aria-label="CTU home"><img alt="" src="/apps/demo_czc-10cb16/img/home_button.png"></button>
+<button class="button1" data-volume="0" aria-label="Mute"><img alt="" src="/apps/demo_czc-10cb16/img/no-audio.png"></button>
+<button class="button1" data-volume="50" aria-label="Medium volume"><img alt="" src="/apps/demo_czc-10cb16/img/medium-volume.png"></button>
+<button class="button1" data-volume="80" aria-label="High volume"><img alt="" src="/apps/demo_czc-10cb16/img/speaker.png"></button>
+</header><main>
+<section id="picker"><h1>LLM</h1><button class="button" id="modeA" disabled>Mode A</button><button class="button" id="modeB" disabled>Mode B</button></section>
+<section id="conversation" hidden><h1 id="mode"></h1><div class="orb"></div><p id="status" role="status">Starting…</p><button class="button" id="end">End</button></section>
+<div id="error" role="alert"></div>
+</main><script src="mode.js"></script></body></html>

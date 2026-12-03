@@ -587,6 +587,12 @@ class TabletDisplay:
         just on mtime change) so heartbeat staleness alone is enough
         to flip to sleep.
         """
+        if (Path(__file__).resolve().parents[2] / ".ctu-menu-enabled").is_file():
+            # The mode controller runs this process only for a focused conversation.
+            self._state["experiment_active"] = True
+            self._dirty.set()
+            return
+
         HEARTBEAT_STALE_SEC = 10.0
         POLL_SEC = 0.5
         while True:

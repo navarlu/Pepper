@@ -1,0 +1,18 @@
+[Unit]
+Description=Pepper CTU receptionist mode controller
+
+[Service]
+Type=simple
+WorkingDirectory=/home/lucas/Projects/FEL/Pepper
+Environment=PYTHONPATH=/home/lucas/Projects/FEL/QI_test/libqi-python/build/build/linux-armv8-gcc-release
+Environment=LD_LIBRARY_PATH=/home/lucas/Projects/FEL/QI_test/local_qi/lib:/home/lucas/.conan2/p/b/boost00dddf9f5dc9e/p/lib
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/lucas/Projects/FEL/Pepper/robot/scripts/ctu_mode_controller.py
+Restart=on-failure
+RestartSec=2
+# Let the controller finish its in-flight Compose command and stop services.
+KillMode=mixed
+TimeoutStopSec=200
+
+[Install]
+WantedBy=default.target

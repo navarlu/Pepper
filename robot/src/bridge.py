@@ -729,6 +729,9 @@ class TabletOverlayHttpServer(threading.Thread):
                 awareness = server_self._awareness
                 motion = server_self._motion
                 if CTU_MENU:
+                    if path_only in ("/tablet/url", "/tablet/text_inline"):
+                        self._write_json(409, {"ok": False, "error": "native LLM page owns the tablet"})
+                        return
                     try:
                         focused = life and life.focusedActivity()
                     except Exception:

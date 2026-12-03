@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ChoregrapheProject xmlns="http://www.aldebaran-robotics.com/schema/choregraphe/project.xsd" xar_version="3">
+  <Box name="root" id="-1" localization="8" x="0" y="0">
+    <script language="4"><content><![CDATA[]]></content></script>
+    <Input name="onLoad" type="1" type_size="1" nature="0" inner="1" id="1"/>
+    <Input name="onStart" type="1" type_size="1" nature="2" inner="0" id="2"/>
+    <Input name="onStop" type="1" type_size="1" nature="3" inner="0" id="3"/>
+    <Output name="onStopped" type="1" type_size="1" nature="1" inner="0" id="4"/>
+    <Timeline enable="0"><BehaviorLayer name="mode"><BehaviorKeyframe name="mode" index="1"><Diagram scale="100">
+      <Box name="Receptionist" id="1" localization="8" x="100" y="100">
+        <script language="4"><content><![CDATA[
+class MyClass(GeneratedClass):
+    def onLoad(self):
+        self.connections = []
+        self.leaving = False
+
+    def onInput_onStart(self):
+        memory = self.session().service("ALMemory")
+        self.memory = memory
+        memory.insertData("FEL/LLM/Request", "")
+        memory.insertData("FEL/LLM/Ready", "")
+        self.life = self.session().service("ALAutonomousLife")
+        for name in ("LeftBumperPressed", "RightBumperPressed"):
+            sub = memory.subscriber(name)
+            self.connections.append((sub, sub.signal.connect(self.bumper)))
+        tablet = self.session().service("ALTabletService")
+        if tablet.loadApplication(self.packageUid()):
+            tablet.showWebview()
+
+    def bumper(self, value):
+        if value and not self.leaving:
+            self.leaving = True
+            try:
+                self.life.switchFocus("demo_czc-10cb16/behavior_1", _async=True)
+            except Exception:
+                self.leaving = False
+                raise
+
+    def onUnload(self):
+        self.leaving = True
+        if hasattr(self, "memory"):
+            self.memory.insertData("FEL/LLM/Request", "")
+        for sub, connection in self.connections:
+            sub.signal.disconnect(connection)
+        self.connections = []
+
+    def onInput_onStop(self):
+        self.onUnload()
+        self.onStopped()
+]]></content></script>
+        <Input name="onLoad" type="1" type_size="1" nature="0" inner="1" id="1"/>
+        <Input name="onStart" type="1" type_size="1" nature="2" inner="0" id="2"/>
+        <Input name="onStop" type="1" type_size="1" nature="3" inner="0" id="3"/>
+        <Output name="onStopped" type="1" type_size="1" nature="1" inner="0" id="4"/>
+      </Box>
+      <Link inputowner="1" indexofinput="2" outputowner="0" indexofoutput="2"/>
+      <Link inputowner="0" indexofinput="4" outputowner="1" indexofoutput="4"/>
+    </Diagram></BehaviorKeyframe></BehaviorLayer></Timeline>
+  </Box>
+</ChoregrapheProject>
