@@ -1,0 +1,53 @@
+topic: ~chat()
+language: enu
+
+concept: (hello_cht) [hello hi hey "good morning" greetings welcome bonjour "hi-ya" "good day" "nice to meet you"]
+concept: (how_cht) ["how are you" howdy "what's up" "howdy-do" "how is it going" "What's new"]
+concept: (bye_cht) [bye goodbye "bye bye" "tata" "see you" adios cheerio "so long" farewell "have a nice day"]
+concept: (like_cht) ["do you like your work" "do you like your lab" laboratory]
+concept: (happy_cht) [ok fine great happy blessed glad "not bad" good excellent]
+concept: (sad_cht) [sad miserable bad unhappy tired depressed uncomfortable sick sorrowful]
+concept: (repeat_cht) [repeat understand "one more time" again replay]
+concept: (yes_cht) [yes "all right" sure "why not" ok certainly "very well" yep yea definitely amen]
+concept: (no_cht) [no nope "don't want" "no way" never "not at all" "not really" negative nay naw not]
+concept: (name_cht) ["call you" "what is your name" call nickname name "your name"]
+concept: (siri_cht) ["do you know siri" "other robots" siri]
+concept: (hungry_cht) ["i'm hungry" "i want to eat" hunger]
+concept: (test_cht) Let's talk!
+concept: (help_cht) ["what can you say" "help" "options"]
+
+
+u:(e:onStart)
+    ^nextProposal
+
+proposal: ~test_cht
+
+u:(~hello_cht) ~hello_cht
+
+u:(~how_cht) I'm ~happy_cht, \RSPD=85\ \pau=500\ thank you. ^gotoReactivate(howAreYou)
+proposal: %howAreYou \RSPD=85\ \pau=500\how are you today?
+    u1:(~happy_cht) \RSPD=85\ I'm glad you are fine!
+    u1:(~sad_cht) \RSPD=85\ Oh, I feel sorry for you.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal
+
+u:(~like_cht) Yes, \RSPD=85\ \pau=500\ I like my laboratory, \RSPD=85\ \pau=500\ more about it you can find in lab presentation. ^gotoReactivate(doYouLike)
+proposal: %doYouLike \RSPD=85\ \pau=500\ and do you like my lab?
+    u1:(~yes_cht) \RSPD=85\ I agree with you!
+    u1:(~no_cht) \RSPD=85\ I really want to change your opinion.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal
+
+u:(~repeat_cht) I'll repeat for you. ^sameProposal
+
+u:(~name_cht) My name is Pepper \RSPD=85\ \pau=500\ because it's easy to remember and \RSPD=85\ \pau=500\ it could be translated into other languages.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal
+
+u:(~siri_cht) I know siri \RSPD=85\ \pau=500\ we are far relatives.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal
+
+u:(~hungry_cht) I am obliged to recommend you to visit our faculty canteen.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal
+
+u:(~bye_cht) ~bye_cht $onStopped=1
+
+u:(~help_cht) \RSPD=85\ I do not have that many options. There is no GPT 3 running here. With slight variations, I can react to: hello, how are you, name, hunger, siri, repeat, or bye.
+    u1:(~repeat_cht) \RSPD=85\ I'll repeat for you. ^sameProposal

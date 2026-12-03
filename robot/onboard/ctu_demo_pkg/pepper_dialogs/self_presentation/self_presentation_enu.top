@@ -1,0 +1,130 @@
+topic: ~self_presentation()
+language: enu
+
+concept: (hello_self_pr) Hello!
+concept: (humanoid_self_pr) I’m Pepper \Pau=500\ - a humanoid robot.\RSPD=100\
+concept: (paris_self_pr) \RSPD=85\ \pau=s500\ I was born in SoftBank Robotics  lab in France.\RSPD=100\
+concept: (same_as_human_self_pr) \RSPD=85\ \pau=500\ I have similar senses as humans too.\RSPD=100\
+concept: (see_self_pr) \RSPD=85\ \pau=500\ I can see,
+concept: (hear_self_pr) hear \Pau=500\ and talk.\RSPD=100\
+concept: (move_self_pr) \RSPD=85\ \pau=500\ I can also move almost like humans. \RSPD=100\
+concept: (motors_self_pr) \RSPD=85\ But instead of muscles \Pau=500\ I use motor mechanisms. \RSPD=100\
+concept: (understand_self_pr) \RSPD=85\ \pau=500\ I can understand what humans are speaking about,
+concept: (eng_self_pr) \RSPD=85\ but only in English at the moment. \RSPD=100\
+concept: (params_self_pr)  \RSPD=85\ \pau=500\ I’m 1.2 meters \Pau=500\ and 28 kilograms \Pau=500\ humanoid. \RSPD=100\
+concept: (microphones_self_pr) \RSPD=85\ \pau=500\ I have 4 microphones on my head,
+concept: (sound_self_pr) \RSPD=85\ so I can detect which direction sound originates from. \RSPD=100\
+concept: (cameras_self_pr)  \RSPD=85\ \pau=500\ I also have 2 HD color video cameras
+concept: (close_long_self_pr) \RSPD=85\ to take close \Pau=500\ and  long-range vision. \RSPD=100\
+concept: (speakers_self_pr) \RSPD=85\ \pau=500\ In my ears I have speakers. \RSPD=100\
+concept: (tablet_self_pr) \RSPD=85\ \pau=500\ Sometimes for communication with humans I use Touch screen,
+concept: (show_apps_self_pr) \RSPD=85\ so I can show you pictures \Pau=500\ and applications. \RSPD=100\
+concept: (head_self_pr) \RSPD=85\ \pau=500\ And the last one, \Pau=500\ I have a lot of sensors inside my body,
+concept: (feel_self_pr)  for example, I feel your touch on my head
+concept: (hands_self_pr) \RSPD=85\ and hands. \RSPD=100\
+
+u:(e:onStart)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/hello)
+    ~hello_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/hello)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_himself)
+    ~humanoid_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_himself)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_paris)
+    ~paris_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_paris)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/like_humans_pic)
+    ~same_as_human_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/like_humans_pic)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/see)
+    ~see_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/see)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ~hear_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/waves)
+    ~move_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/waves)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/motors)
+    ~motors_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/motors)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ~understand_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ^nextProposal
+
+proposal:
+    ~eng_self_pr
+    ^nextProposal
+
+proposal:
+    ~params_self_pr
+    ^nextProposal
+
+
+proposal: 
+    ~microphones_self_pr
+    ^nextProposal
+
+proposal:
+    ~sound_self_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/see)
+    ~cameras_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/see)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/long_close)
+    ~close_long_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/long_close)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ~speakers_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/hear)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/tablet)
+    ~tablet_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/tablet)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_logo)
+    ~show_apps_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_logo)
+    ^nextProposal
+    
+
+proposal:
+    ~head_self_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/head_sensor)
+    ~feel_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/head_sensor)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/hand_sensor)
+    ~hands_self_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/hand_sensor)
+    $onStopped=1
+

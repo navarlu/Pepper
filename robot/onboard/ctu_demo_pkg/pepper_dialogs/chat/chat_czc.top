@@ -1,0 +1,52 @@
+topic: ~chat()
+language: czc
+
+concept: (hello_cht) [ahoj]
+concept: (how_cht) ["jak se máš"]
+concept: (bye_cht) ["nashledanou"]
+concept: (like_cht) ["máš rád svou práci"]
+concept: (happy_cht) [dobře]
+concept: (sad_cht) [špatně]
+concept: (repeat_cht) [zopakuj]
+concept: (yes_cht) [ano jo jasně]
+concept: (no_cht) [ne]
+concept: (name_cht) ["jak se jmenuješ" "jméno"]
+concept: (siri_cht) ["znáš siri" "siri" "kdo je siri"]
+concept: (hungry_cht) ["chci jíst" "mám hlad" "hlad"]
+concept: (test_cht) ["Promluvíme si"]
+concept: (help_cht) ["Co umíš" "nápověda" "help" "pomoc" "seznam"]
+
+u:(e:onStart)
+  ^nextProposal
+  
+proposal: ~test_cht
+
+u:(~hello_cht) ~hello_cht
+
+u:(~how_cht) Mám se ~happy_cht, \RSPD=85\ \pau=500\ děkuju. ^gotoReactivate(howAreYou)
+proposal: %howAreYou \RSPD=85\ \pau=500\ Jak se máš Ty?
+  u1:(~happy_cht) \RSPD=85\ To jsem rád!
+  u1:(~sad_cht) \RSPD=85\ ahh, \RSPD=85\ \pau=500\ to je mi líto.
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal 
+  
+u:(~like_cht) Ano, \RSPD=85\ \pau=500\ mám rád svou laboratoř, \RSPD=85\ \pau=500\ více o ní najdete v prezentaci laboratoře. ^gotoReactivate(doYouLike)
+proposal: %doYouLike \RSPD=85\ \pau=500\ líbí se ti moje laboratoř?
+  u1:(~yes_cht) \RSPD=85\ Souhlasím s tebou!
+  u1:(~no_cht) \RSPD=85\ Opravdu chci změnit tvůj názor
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal
+  
+u:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal
+
+u:(~name_cht) Mé jméno je Pepr \RSPD=85\ \pau=500\ protože je snadno zapamatovatelné a \RSPD=85\ \pau=500\ dá se přeložit do jiných jazyků.
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal 
+
+u:(~siri_cht) Znám Siri \RSPD=85\ \pau=500\ jsme vzdálení příbuzní.
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal 
+
+u:(~hungry_cht) Doporučuju navštívit naši fakultní menzu.
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal 
+
+u:(~bye_cht) ~bye_cht $onStopped=1
+
+u:(~help_cht) \RSPD=85\ Zatím toho umím málo. Holt nemám v sobě džípítý tři. Reaguji ale například na: ahoj, jak se máš, jméno, siri, hlad, zopakuj, a nashledanou.
+  u1:(~repeat_cht) \RSPD=85\ Zopakuju pro tebe. ^sameProposal 

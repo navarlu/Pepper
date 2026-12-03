@@ -1,0 +1,128 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<package uuid="demo_czc-10cb16" version="0.0.0">
+  <names>
+    <name lang="cs_CZ">České demo</name>
+    <name lang="cs_CZ-x-scrald">České demo</name>
+    <name lang="en_US">Czech demo</name>
+    <name lang="en_US-x-scrald">Czech demo</name>
+  </names>
+  <supportedLanguages>
+    <language>cs_CZ</language>
+    <language>en_US</language>
+  </supportedLanguages>
+  <descriptionLanguages>
+    <language>en_US</language>
+    <language>cs_CZ</language>
+  </descriptionLanguages>
+  <contents>
+    <behaviorContent path="behavior_1">
+      <userRequestable/>
+      <nature>interactive</nature>
+      <triggerSentences>
+        <sentence lang="cs_CZ">demo</sentence>
+        <sentence lang="cs_CZ-x-scrald">demo</sentence>
+        <sentence lang="en_US">demo</sentence>
+        <sentence lang="en_US-x-scrald">demo</sentence>
+      </triggerSentences>
+      <loadingResponses/>
+      <autonomous>
+        <condition purpose="launchTrigger"><![CDATA[('robotIsWakeUp')||('robotIsWakeUp' == 1)||('SonarMiddleDetected' == 1)|('SonarLateralLeftDetected' == 1)|('SonarLateralLeftDetected' == 1)|('SonarLateralRightDetected' == 1)|('SonarLeftDetected' == 1)|('SonarMiddleDetected' == 1)|('SonarRightDetected' == 1)||('ChestButtonPressed' == 1)||('FaceDetected' == 1)||('Launchpad/DistanceOfTrackedHuman' > 0)||('Launchpad/NumMotionZone1' > 0)||('Launchpad/NumMotionZone2' > 0)||('Launchpad/NumMotionZone3' > 0)||('Launchpad/NumPeopleZone1' > 0)||('ALBasicAwareness/HumanTracked' == 1)||('ALBasicAwareness/StimulusDetected' == 1)||('ALChestButton/SimpleClickOccurred' == 1)||('RightBumperPressed' == 1)||('LeftBumperPressed' == 1)||('BackBumperPressed' == 1)||('ALFastPersonTracking/TrackedPersonNotFound' == 1)||('ALFindPersonHead/HeadReached' == 1)||('ALMotion/RobotIsStand' == 1)||('ALRecharge/CloseToChargingStation' == 1)||('ALRecharge/ConnectedToChargingStation' == 1)||('ALRecharge/StationDetected' == 1)||('ALSignsAndFeedback/DialogStop' == 1)||('ALSignsAndFeedback/HumanFound' == 1)||('ALSignsAndFeedback/HumanFoundAfterStimulus' == 1)||('ALSignsAndFeedback/HumanFoundDirectly' == 1)||('ALSignsAndFeedback/Listening' == 1)||('ALSignsAndFeedback/MovementDetected' == 1)||('ALSoundLocalization/SoundLocated' == 1)||('ALSoundLocalization/SoundsLocated' == 1)||('ALSpeechRecognition/ActiveListening' == 1)||('ALTracker/CloseObjectDetected' == 1)||('ALTracker/FindPersonHead' == 1)||('ALVoiceEmotionAnalysis/EmotionRecognized' == 1)||('AutonomousLife/CompletedActivity' == 1)||('CloseObjectDetection/ObjectDetected'== 1)||('FaceCharacteristics/PersonSmiling' == 1)||('HandLeftBackTouched' == 1)||('HandLeftLeftTouched' == 1)||('HandLeftRightTouched'== 1)||('HandRightBackTouched'== 1)||('HandRightLeftTouched'== 1)||('HandRightRightTouched'== 1)||('Launchpad/BatteryIsCharging'== 1)||('Launchpad/NumPeopleZone1' > 0)||('Launchpad/NumPeopleZone2' > 0)||('Launchpad/NumPeopleZone3' > 0)||('Launchpad/SameTrackedHuman' == 1)||('Launchpad/TrackedHumanIsLookingAtRobot' == 1)||('MovementDetection/MovementDetected' == 1)||('NAOqiReady' == 1)||('NoiseRecognized' == 1)||('robotIsWakeUp' == 1)||('SittingPeopleDetection/PersonSittingDown' == 1)||('SittingPeopleDetection/PersonStandingUp' == 1)||('SonarLateralLeftDetected' == 1)||('SonarLateralRightDetected' == 1)||('SonarLeftDetected' == 1)||('SonarMiddleDetected' == 1)||('SonarRightDetected' == 1)||('SoundDetected' == 1)||('SpeechDetected' == 1)||('WavingDetection/PersonWaving' == 1)||('WavingDetection/PersonWavingCenter' == 1)||('WavingDetection/PersonWavingLeft' == 1)||('WavingDetection/PersonWavingRight' == 1)||('WavingDetection/Waving' == 1)||('WordRecognized' == 1)||('WordRecognizedAndGrammar' == 1)||('ALBattery/Charge' == 1)]]></condition>
+      </autonomous>
+      <permissions>
+        <canRunOnPod/>
+      </permissions>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/hand_sensor">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/head_sensor">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/hear">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/hello">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/like_humans_pic">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/long_close">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/microphones">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/motors">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/see">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_group">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_himself">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_icub">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_kinova">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_kuka">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_logo">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_nao">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_paris">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/show_qb">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/tablet">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <behaviorContent path="pepper_animations/waves">
+      <nature>interactive</nature>
+      <permissions/>
+    </behaviorContent>
+    <dialogContent topicName="chat" typeVersion="1.0">
+      <topic path="pepper_dialogs/chat/chat_czc.top" language="cs_CZ"/>
+      <topic path="pepper_dialogs/chat/chat_enu.top" language="en_US"/>
+    </dialogContent>
+    <dialogContent topicName="lab_presentation" typeVersion="1.0">
+      <topic path="pepper_dialogs/lab_presentation/lab_presentation_czc.top" language="cs_CZ"/>
+      <topic path="pepper_dialogs/lab_presentation/lab_presentation_enu.top" language="en_US"/>
+    </dialogContent>
+    <dialogContent topicName="self_presentation" typeVersion="1.0">
+      <topic path="pepper_dialogs/self_presentation/self_presentation_czc.top" language="cs_CZ"/>
+      <topic path="pepper_dialogs/self_presentation/self_presentation_enu.top" language="en_US"/>
+    </dialogContent>
+  </contents>
+</package>

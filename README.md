@@ -20,7 +20,7 @@ On the configured Pi, `.ctu-menu-enabled` selects menu mode.
 `pepper-ctu-mode.service` watches the robot’s focus and selected session.
 It starts microphone and voice services after a mode is chosen. To inspect the
 controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
-The repository includes the editable tablet package and the archived CTU demo.
+The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
 
 ## Run on the Pi

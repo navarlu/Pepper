@@ -1,6 +1,13 @@
-# Recover the LLM tablet app
+# Recover the CTU demo and LLM tablet app
 
-The editable robot package lives in `robot/onboard/fel_receptionist_pkg/`.
+The current Czech and English CTU menus, presentations, dialogs, Choregraphe
+behaviors, animations, and media live in [ctu_demo_pkg](ctu_demo_pkg/).
+Edit the Czech home page in `html/index.html` and the English page in
+`html/html/index_enu.html` inside that directory. The CTU behavior ID is
+`demo_czc-10cb16/behavior_1`. The original pre-LLM backup remains under
+`archive/ctu-demo/` for historical recovery.
+
+The editable LLM package lives in `robot/onboard/fel_receptionist_pkg/`.
 Pepper identifies its behavior as `fel-receptionist/behavior_1`. Its HTML and
 JavaScript implement the mode picker, conversation indicator, Home and volume
 controls. The Choregraphe behavior opens that page and handles the bumpers.
@@ -12,54 +19,45 @@ are needed for a working conversation.
 
 ## Build from a checkout
 
-Run these Bash commands from the repository root. They build the LLM package
-and regenerate both CTU home pages from the archived original.
+Run from the repository root on a machine with Bash, `zip`, and `unzip`.
+The build reads both package source directories directly.
+
+```bash
+build=$(mktemp -d)
+./robot/onboard/build_tablet_packages.sh "$build"
+```
+
+## Restore on a reset Pepper
+
+Restore network and SSH access first. Use a compatible NAOqi installation
+(the lab robot runs 2.5.3.3) with the Czech and English speech resources
+installed for the spoken modes. If the robot's SSH host key changed during
+reset, verify its new identity before connecting.
+
+The following Bash commands install both packages on a robot missing the apps.
+Set the address and SSH key for the recovered robot. Each PackageManager
+installation and each behavior check should return `true`.
 
 ```bash
 set -e
-archive="$PWD/archive/ctu-demo/20261203T101845Z"
-build=$(mktemp -d)
-mkdir "$build/ctu"
-(cd "$archive" && sha256sum -c archive.sha256)
-tar xzpf "$archive/ctu-demo.tar.gz" -C "$build/ctu"
-(cd "$build/ctu" && sha256sum --quiet -c "$archive/robot-files.sha256")
-python3 robot/onboard/ctu_menu_button.py "$build/ctu"
-(cd robot/onboard/fel_receptionist_pkg && zip -qr "$build/fel-receptionist.pkg" manifest.xml behavior_1 html)
-unzip -tq "$build/fel-receptionist.pkg"
-```
-
-## Restore on Pepper
-
-Use the robot's SSH address and key. These examples use the lab Pi's settings.
-
-```bash
 robot=nao@10.42.0.205
 key="$HOME/.ssh/pepper"
 stage=$(ssh -i "$key" "$robot" mktemp -d)
-scp -O -i "$key" "$build/fel-receptionist.pkg" "$robot:$stage/"
-ssh -i "$key" "$robot" "qicli call PackageManager.install '$stage/fel-receptionist.pkg'"
-ssh -i "$key" "$robot" 'qicli call ALBehaviorManager.isBehaviorInstalled fel-receptionist/behavior_1'
+scp -O -i "$key" "$build/demo_czc-10cb16.pkg" "$build/fel-receptionist.pkg" "$robot:$stage/"
+for pkg in fel-receptionist demo_czc-10cb16; do
+    ssh -i "$key" "$robot" "qicli call PackageManager.install '$stage/$pkg.pkg'" | grep -Fx true
+    ssh -i "$key" "$robot" "qicli call ALBehaviorManager.isBehaviorInstalled '$pkg/behavior_1'" | grep -Fx true
+done
 ```
 
-The behavior check should return `true`. If the CTU demo is installed and
-matches the archived version, restore its two generated menu pages. This
-replaces the installed Czech and English home pages.
+With Autonomous Life running, select the restored CTU menu:
 
 ```bash
-app=/home/nao/.local/share/PackageManager/apps/demo_czc-10cb16
-tar -C "$build/ctu" -cf - html/index.html html/html/index_enu.html |
-  ssh -i "$key" "$robot" "tar -xpf - -C '$app'"
+ssh -i "$key" "$robot" 'qicli call ALAutonomousLife.switchFocus demo_czc-10cb16/behavior_1'
 ```
 
-If the entire CTU demo is missing, package and install the full generated tree
-instead. It includes the original CTU behavior, dialogs, images, and the two
-updated home pages.
-
-```bash
-(cd "$build/ctu" && zip -qr "$build/demo_czc.pkg" .)
-scp -O -i "$key" "$build/demo_czc.pkg" "$robot:$stage/"
-ssh -i "$key" "$robot" "qicli call PackageManager.install '$stage/demo_czc.pkg'"
-```
+Check the Czech and English home pages, select the language button, then open
+a presentation or performance. The LLM button uses the Pi setup below.
 
 ## Restore the Pi controller
 

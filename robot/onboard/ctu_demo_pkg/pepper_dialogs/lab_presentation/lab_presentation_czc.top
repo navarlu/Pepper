@@ -1,0 +1,63 @@
+topic: ~lab_presentation()
+language: czc
+
+concept: (group_lab_pr) \RSPD=85\ \pau=500\ Jsme skupina zabývající se výzkumem v oblastech humanoidní, \pau=300\ kognitivní,
+\pau=300\ a kolaborativní robotyky. \pau=500\ Roboti s umělou kůží \pau=300\ jsou jednou z našich specializací. \pau=500\
+concept: (robots_lab_pr) \pau=500\ \RSPD=85\Máme spoustu robotů\RSPD=85\ jsou to \RSPD=85\
+concept: (icub_lab_pr) \RSPD=85\ iKub, \pau=500\ humanoidní robot z Italského technologického institutu \pau=500\
+s tělesnými proporcemi čtyřletého dítěte, \pau=500\ padesáti třemi stupni volnosti, \pau=500\ citlivou pokožkou na skoro celém těle, \pau=500\ a dalšími vymoženostmi...\pau=500\
+concept: (nao_lab_pr) \pau=500\ \RSPD=85\Dva humanoidní roboti Nao od Softbank Robotyks \pau=500\. Roboti se používají pro vývojovou robotiku \pau=500\ stejně jako výzkum interakce člověka a robota \pau=500\
+concept: (arms_lab_pr) \pau=500\ \RSPD=85\ Také máme tři kolaborativní manipulační ramena \pau=500\
+concept: (kuka_lab_pr) \pau=500\ \RSPD=85\ KUKA L B R iiwa a Barrett Hand \pau=500\ kolaborativní robot se sedmi stupni volnosti \pau=500\ se snímači točivého momentu kloubu v každé ose \pau=500\
+a tříprstou ruku Barrett Hand s devadesáti šesti hmatovými senzory \pau=500\ a snímáním točivého momentu kloubu v každém prstu. \pau=500\
+concept: (qb_lab_pr) \pau=500\ \RSPD=85\ U R 10e s Erskinem a OnRobot uchopovačem \pau=500\ Q B Soft Hand \pau=500\ Unyversal Robots UR10e je manipulátor s šesti stupni volnosti pokrytý kůží Erskin
+concept: (kinova_lab_pr) \pau=500\ \RSPD=85\ Kinova Gen3 arm a Robotyq uchopovač \pau=500\ je ultralehké rameno se sedmi stupni volnosti \pau=500\ s vestavěnou RGB-D kamerou na zápěstí \pau=500\ a uchopovačem Robotyq 2F.
+concept: (me_lab_pr) \pau=500\ \RSPD=85\ A já \pau=500\ Humanoidní robot Pepper. \pau=500\ Ale mě už dobře znáte \pau=500\
+
+
+u:(e:onStart)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_group)
+    ~group_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_group)
+    ^nextProposal
+
+proposal:
+    ~robots_lab_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_icub)
+    ~icub_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_icub)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_nao)
+    ~nao_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_nao)
+    ^nextProposal
+
+proposal:
+    ~arms_lab_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_kuka)
+    ~kuka_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_kuka)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_qb)
+    ~qb_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_qb)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_kinova)
+    ~kinova_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_kinova)
+    ^nextProposal
+
+proposal:
+    ~me_lab_pr
+    $onStopped=1
+
+

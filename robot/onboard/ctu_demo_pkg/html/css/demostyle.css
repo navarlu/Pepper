@@ -1,0 +1,115 @@
+body {
+    background-color: white;
+}
+
+h1 {
+    color: #005eb8;
+    text-align: center;
+    padding: 30px 0;
+}
+
+.button{
+    background-color: white;
+    font-size: 20px;
+    padding: 10px 10px;
+    border-radius: 4px;
+    color: #005eb8;
+    box-shadow: 0 8px 16px 0 rgba(0,0,0,0.2), 0 6px 20px 0 rgba(0,0,0,0.19);
+    display: inline-block;
+    border: none;
+    text-align: center;
+    transition: all 0.5s;
+    cursor: pointer;
+    margin: 20px;
+    width: 200px;
+    margin-left: 10px;
+}
+
+.button span {
+    cursor: pointer;
+    display: inline-block;
+    position: relative;
+    transition: 0.5s;
+}
+
+.button span:after {
+    content: '\00bb';
+    position: absolute;
+    opacity: 0;
+    top: 0;
+    right: -20px;
+    transition: 0.5s;
+}
+
+.button:hover span {
+    padding-right: 25px;
+}
+
+.button:hover span:after {
+    opacity: 1;
+    right: 0;
+}
+
+.button[disabled]{
+    pointer-events:none;
+    opacity:0.4;
+}
+
+.button1{
+    background-color: white;
+    color: #005eb8;
+    border-radius: 4px;
+    box-shadow: 0 8px 16px 0 rgba(0,0,0,0.2), 0 6px 20px 0 rgba(0,0,0,0.19);
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    display: inline-block;
+    transition: all 0.5s;
+    position: relative;
+    right: -770px;
+    top: 10px;
+    margin-right: 10px;
+}
+
+
+.disabledButton{
+    opacity: 0.4;
+    background-color: white;
+    color: #005eb8;
+    border-radius: 4px;
+    box-shadow: 0 8px 16px 0 rgba(0,0,0,0.2), 0 6px 20px 0 rgba(0,0,0,0.19);
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    display: inline-block;
+    transition: all 0.5s;
+    position: relative;
+    right: -770px;
+    top: 10px;
+    margin-right: 10px;
+}
+
+
+.container .btn{
+    opacity: -1;
+    position: absolute;
+    top: 55%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    -ms-transform: translate(-50%, -50%);
+    background-color: #555;
+    color: white;
+    font-size: 350px;
+    padding: 12px 24px;
+    border: none;
+    cursor: pointer;
+    border-radius: 5px;
+    text-align: center;
+}
+
+
+p{
+    margin-left: 80px;
+    margin-top: 30px;
+}
+

@@ -1,0 +1,61 @@
+topic: ~lab_presentation()
+language: enu
+
+concept: (group_lab_pr) \RSPD=85\ \pau=500\ We’re a group researching in the areas of humanoid, \pau=500\ cognitive developmental,
+\pau=500\ neuro-, \pau=500\ and collaborative robotics. \pau=500\ Robots with artificial electronic skins \pau=500\ are one of our specialties. \pau=500\
+concept: (robots_lab_pr) \pau=500\ \RSPD=85\ We have a lot of robots \RSPD=85\ for example \RSPD=85\
+concept: (icub_lab_pr) \RSPD=85\ iCub. \pau=500\ It is Humanoid robot from the Italian Institute of Technology \pau=500\
+with body proportions of a 4-year old child, \pau=500\ 53 degrees of freedom, \pau=500\ whole-body sensitive skin, \pau=500\ and much more… \pau=500\
+concept: (nao_lab_pr) \pau=500\ \RSPD=85\ Two Nao humanoid robots from Softbank Robotics \pau=500\. The robots are used for developmental robotics \pau=500\ as well as human-robot interaction research \pau=500\
+concept: (arms_lab_pr) \pau=500\ \RSPD=85\ Also we have 3 Collaborative manipulator arms \pau=500\
+concept: (kuka_lab_pr) \pau=500\ \RSPD=85\ KUKA L B R eewa + Barrett Hand \pau=500\ A 7 D o F collaborative robot \pau=500\ with joint torque sensing in every axis \pau=500\
+and a 3-finger Barrett Hand with 96 tactile sensors \pau=500\ and joint torque sensing in every fingertip. \pau=500\
+concept: (qb_lab_pr) \pau=500\ \RSPD=85\ U R 10e + Airskin + OnRobot gripper \pau=500\ Q B Soft Hand \pau=500\ A 6 D o F Universal Robots UR10e manipulator covered with Airskin collision sensor, \pau=500\ including the gripper
+concept: (kinova_lab_pr) \pau=500\ \RSPD=85\ Kinova Gen3 arm + Robotiq gripper \pau=500\ An ultralightweight 7 D o F arm \pau=500\ with embedded RGB-D camera at the wrist \pau=500\ and a Robotiq 2F finger.
+concept: (me_lab_pr) \pau=500\ \RSPD=85\ And me \pau=500\ Humanoid robot Pepper. \pau=500\ But you already know me well \pau=500\
+
+u:(e:onStart)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_group)
+    ~group_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_group)
+    ^nextProposal
+
+proposal:
+    ~robots_lab_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_icub)
+    ~icub_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_icub)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_nao)
+    ~nao_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_nao)
+    ^nextProposal
+
+proposal:
+    ~arms_lab_pr
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_kuka)
+    ~kuka_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_kuka)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_qb)
+    ~qb_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_qb)
+    ^nextProposal
+
+proposal: ^start(.lastUploadedChoregrapheBehavior/pepper_animations/show_kinova)
+    ~kinova_lab_pr
+    ^wait(.lastUploadedChoregrapheBehavior/pepper_animations/show_kinova)
+    ^nextProposal
+
+proposal:
+    ~me_lab_pr
+    $onStopped=1
+
