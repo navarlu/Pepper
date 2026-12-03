@@ -9,14 +9,16 @@ to one silent Pepper animation and logs whether the robot bridge queued it.
 
 ## Use Pepper’s CTU menu
 
-Tap **Recepční FEL** on the Czech home page or **FEL Receptionist** on the
-English page. The loading screen changes to the conversation display. Speak
-into the Pi microphone when the agent is ready. Press either front bumper to
-end the session and return to CTU home.
+Tap **LLM** on either CTU home page, then choose **Mode A** or **Mode B**.
+Both start the current GPT-Live agent with the same tools. The worker receives
+the choice in `PEPPER_LLM_SESSION` (mode and unique session ID). The blue
+circle pulses when the voice agent is ready. **End** returns to the mode
+picker. **Home** and either front bumper return to CTU. The three speaker
+buttons control Pepper’s volume on both LLM screens.
 
 On the configured Pi, `.ctu-menu-enabled` selects menu mode.
-`pepper-ctu-mode.service` watches the robot’s focused activity and starts
-the conversation services when the receptionist is selected. To inspect the
+`pepper-ctu-mode.service` watches the robot’s focus and selected session.
+It starts microphone and voice services after a mode is chosen. To inspect the
 controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The original CTU package and restoration instructions are in
 `archive/ctu-demo/20261203T101845Z/` on the Pi.
@@ -71,10 +73,10 @@ For gesture delegation, completion feedback, and examples to try on Pepper, see 
 ## Animation catalog
 
 The inline-gesture layer reads
-[voice-agent/src/data/animation_catalog.json](voice-agent/src/data/animation_catalog.json).
+[tools/animation_metadata/data/animation_catalog.json](tools/animation_metadata/data/animation_catalog.json).
 [robot/scripts/build_agent_catalog.py](robot/scripts/build_agent_catalog.py)
 regenerates it from the per-animation annotation files in
-[robot/data/animation_metadata/metadata/](robot/data/animation_metadata/metadata/).
+[tools/animation_metadata/data/metadata/](tools/animation_metadata/data/metadata/).
 
 To reproduce the paper dataset from an animation inventory, see the
 [recording and visual annotation pipeline](tools/animation_metadata/README.md).

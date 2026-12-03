@@ -2,10 +2,10 @@
 import json
 import sys
 
-from dataset import ANIMATIONS_JSON, DATA_DIR, METADATA_DIR, PAPER_DATA, RECORDINGS_DIR, ROOT, eligible_animations
+from dataset import ANIMATIONS_JSON, DATA_DIR, METADATA_DIR, PAPER_DATA, PAPER_INVENTORY, RECORDINGS_DIR, ROOT, eligible_animations
 
 sys.path.insert(0, str(ROOT / "robot/scripts"))
-from build_agent_catalog import OUTPUT_FILE, build_catalog
+from build_agent_catalog import build_catalog
 
 
 def main():
@@ -13,6 +13,8 @@ def main():
     names = eligible_animations(inventory)
     if not names:
         raise SystemExit("The inventory contains no recordable behaviors.")
+    if DATA_DIR == PAPER_DATA and ANIMATIONS_JSON.resolve() != PAPER_INVENTORY:
+        raise SystemExit("Set PEPPER_DATASET_DIR to a separate run directory for a custom inventory.")
     clips = [RECORDINGS_DIR / (name + ".mp4") for name in names]
     annotations = [METADATA_DIR / (name + ".json") for name in names]
     for clip, annotation in zip(clips, annotations):
@@ -34,8 +36,7 @@ def main():
         annotation = json.loads(path.read_text(encoding="utf-8"))
         if annotation["name"] != path.stem or annotation["action_id"] != inventory[path.stem]:
             raise SystemExit(f"Annotation does not match the inventory: {path}")
-    paper_run = DATA_DIR == PAPER_DATA and ANIMATIONS_JSON.resolve() == ROOT / "robot/data/animations.json"
-    output = OUTPUT_FILE if paper_run else DATA_DIR / "animation_catalog.json"
+    output = DATA_DIR / "animation_catalog.json"
     build_catalog(annotations, output)
 
 

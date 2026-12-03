@@ -4,9 +4,17 @@ This tool builds the gesture descriptions used in the paper’s animation-select
 
 The study compares choosing a gesture variant at random with letting a language model choose one from descriptions of the movements. Keeping the pipeline on the paper branch documents how the descriptions were produced. A researcher can inspect the prompt that produced a caption, rebuild the exact catalog from the saved annotations, or repeat the recording and annotation process with a new inventory. The two study conditions are implemented in the [random-variant worker](../../voice-agent/src/agent_gestures_random.py) and the [description-based worker](../../voice-agent/src/agent_gestures_described.py).
 
+## Files in this tool
+
+| Folder | Contents |
+|---|---|
+| [inputs/](inputs/) | Animation inventory and list of behaviors with sound |
+| [data/](data/) | Paper recordings (local MP4s), capture manifest, per-animation annotations, and the generated agent catalog |
+| `runs/` | Separate local datasets for new captures or annotation runs |
+
 ## Paper dataset
 
-The paper dataset contains 390 silent, full-color recordings and one Gemini annotation per movement. The recorder excludes the LED-only effect and five looping behaviors in the 396-entry [animation inventory](../../robot/data/animations.json). Gemini sees the video and the designer's behavior path. Its prompt asks it to describe visible motion and plausible interpretations. The annotator records the model ID, uses Pepper's measured playback time when available, and takes the sound flag from the [sound inventory](../../robot/data/animation_metadata/animations_with_sound.json).
+The paper dataset contains 390 silent, full-color recordings and one Gemini annotation per movement. The recorder excludes the LED-only effect and five looping behaviors in the 396-entry [animation inventory](inputs/animations.json). Gemini sees the video and the designer's behavior path. Its prompt asks it to describe visible motion and plausible interpretations. The annotator records the model ID, uses Pepper's measured playback time when available, and takes the sound flag from the [sound inventory](inputs/animations_with_sound.json).
 
 ## Rebuild the published catalog offline
 
@@ -16,7 +24,7 @@ From the repository root, run:
 uv run python robot/scripts/build_agent_catalog.py
 ```
 
-This uses only the [saved annotations](../../robot/data/animation_metadata/metadata/) and writes the [agent catalog](../../voice-agent/src/data/animation_catalog.json). The same annotations produce the same catalog bytes. Fresh Gemini annotations can differ from the published wording.
+This uses only the [saved annotations](data/metadata/) and writes the [agent catalog](data/animation_catalog.json). The same annotations produce the same catalog bytes. Fresh Gemini annotations can differ from the published wording.
 
 ## Record and annotate a fresh run
 
@@ -27,7 +35,7 @@ This uses only the [saved annotations](../../robot/data/animation_metadata/metad
 
 ```bash
 export PEPPER_DATASET_DIR="$PWD/tools/animation_metadata/runs/session-01"
-export PEPPER_ANIMATIONS_JSON="$PWD/robot/data/animations.json"
+export PEPPER_ANIMATIONS_JSON="$PWD/tools/animation_metadata/inputs/animations.json"
 uv run python tools/animation_metadata/run_pipeline.py
 ```
 
@@ -37,7 +45,7 @@ The recorder plays each eligible animation between neutral poses and saves `reco
 
 ## Reuse the saved recordings
 
-The paper dataset root is [robot/data/animation_metadata](../../robot/data/animation_metadata/). This workstation already has its original MP4s in `recordings/`. Git includes the manifest, sound inventory, per-animation JSONs and catalog. Raw videos (about 4.1 GB) and scratch runs are ignored. On another machine, copy the recordings separately or record a new run.
+The paper dataset root is [data/](data/). This workstation already has its original MP4s in `recordings/`. Git includes the manifest, sound inventory, per-animation JSONs and catalog. Raw videos (about 4.1 GB) and scratch runs are ignored. On another machine, copy the recordings separately or record a new run.
 
 To reannotate the original footage, set `PEPPER_DATASET_DIR` to a new run directory, copy the original `recordings/` and `recordings_manifest.json` into it, and run the pipeline. It skips capture and builds a new local catalog. To run individual stages, use `record_animations.py` or `annotate_videos.py` with the same environment. The historical manifest also lists two attempted looping animations without clips. The inventory exclusions keep them out of the paper dataset.
 

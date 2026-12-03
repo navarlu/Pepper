@@ -39,10 +39,10 @@ animations differ.
 `Stand/Gestures/*` and `Stand/BodyTalk/*` subtrees, none with embedded sound.
 
 **Descriptions.** Condition B reads them from
-[animation_catalog.json](voice-agent/src/data/animation_catalog.json), built by
+[animation_catalog.json](tools/animation_metadata/data/animation_catalog.json), built by
 [build_agent_catalog.py](robot/scripts/build_agent_catalog.py) from the VLM
 annotations in
-[robot/data/animation_metadata/metadata/](robot/data/animation_metadata/metadata/).
+[tools/animation_metadata/data/metadata/](tools/animation_metadata/data/metadata/).
 Each line reads `Name: movement | communicative functions | tone | energy`, for example:
 
 ```

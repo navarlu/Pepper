@@ -1,6 +1,6 @@
 """Record every Pepper animation on video for the gesture-metadata study.
 
-For each entry in robot/data/animations.json: start recording, trigger the
+For each entry in tools/animation_metadata/inputs/animations.json: start recording, trigger the
 animation via the bridge's blocking POST /animation/<name>?wait=1 endpoint
 (which only returns once Pepper has finished the gesture), then stop the
 clip a short tail after completion. This trims every clip to the real

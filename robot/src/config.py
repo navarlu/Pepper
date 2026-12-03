@@ -179,7 +179,7 @@ CAMERA_SNAPSHOT_MAX_SIDE = _env_int("CAMERA_SNAPSHOT_MAX_SIDE", 768)
 CAMERA_SNAPSHOT_QUALITY = _env_int("CAMERA_SNAPSHOT_QUALITY", 82)
 
 # Animation key -> behavior path mapping JSON.
-ANIMATIONS_FILE = os.path.join(REPO_ROOT, "robot", "data", "animations.json")
+ANIMATIONS_FILE = os.path.join(REPO_ROOT, "tools", "animation_metadata", "inputs", "animations.json")
 
 # Keep `False` while diagnosing hardware/safeguard issues.
 # When False, bridge reads life state for diagnostics but does not modify it.

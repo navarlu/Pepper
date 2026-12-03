@@ -6,13 +6,15 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
-PAPER_DATA = ROOT / "robot/data/animation_metadata"
+TOOL_DIR = Path(__file__).resolve().parent
+PAPER_DATA = TOOL_DIR / "data"
+PAPER_INVENTORY = TOOL_DIR / "inputs/animations.json"
 DATA_DIR = Path(os.getenv("PEPPER_DATASET_DIR", PAPER_DATA)).resolve()
-ANIMATIONS_JSON = Path(os.getenv("PEPPER_ANIMATIONS_JSON", ROOT / "robot/data/animations.json"))
+ANIMATIONS_JSON = Path(os.getenv("PEPPER_ANIMATIONS_JSON", PAPER_INVENTORY))
 RECORDINGS_DIR = DATA_DIR / "recordings"
 METADATA_DIR = DATA_DIR / "metadata"
 MANIFEST_PATH = DATA_DIR / "recordings_manifest.json"
-SOUND_LIST_PATH = PAPER_DATA / "animations_with_sound.json"
+SOUND_LIST_PATH = TOOL_DIR / "inputs/animations_with_sound.json"
 
 
 def eligible_animations(inventory):

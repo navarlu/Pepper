@@ -2,9 +2,9 @@
 voice agent.
 
 Reads the 390 per-animation annotation files in
-`robot/data/animation_metadata/metadata/` and extracts the fields the
+`tools/animation_metadata/data/metadata/` and extracts the fields the
 inline-gesture layer needs (catalog line + dispatch flags) into a single
-deterministic JSON bundle, `voice-agent/src/data/animation_catalog.json`.
+deterministic JSON bundle, `tools/animation_metadata/data/animation_catalog.json`.
 
 Run after (re-)annotating:  uv run python robot/scripts/build_agent_catalog.py
 """
@@ -12,8 +12,9 @@ import json
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-METADATA_DIR = PROJECT_ROOT / "robot" / "data" / "animation_metadata" / "metadata"
-OUTPUT_FILE = PROJECT_ROOT / "voice-agent" / "src" / "data" / "animation_catalog.json"
+DATA_DIR = PROJECT_ROOT / "tools/animation_metadata/data"
+METADATA_DIR = DATA_DIR / "metadata"
+OUTPUT_FILE = DATA_DIR / "animation_catalog.json"
 
 
 def build_catalog(paths, output_file: Path) -> None:
