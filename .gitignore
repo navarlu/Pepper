@@ -54,3 +54,10 @@ backups/**
 
 # Old thesis output left on disk (results ~4.3 GB, test outputs).
 voice-agent/src/experiment/
+
+# Track the original CTU package and its verification files. Keep Pi snapshots local.
+/archive/ctu-demo/*/*
+!/archive/ctu-demo/*/ctu-demo.tar.gz
+!/archive/ctu-demo/*/archive.sha256
+!/archive/ctu-demo/*/robot-files.sha256
+/.ctu-menu-enabled
