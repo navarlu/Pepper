@@ -13,7 +13,7 @@ import html as _html
 import json
 import logging
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from config import (
@@ -32,13 +32,13 @@ def _bridge_base() -> str:
     return base
 
 
-def post_animation(animation_name: str, *, sound_off: bool = False) -> tuple[int, str]:
+def post_animation(
+    animation_name: str, *, sound_off: bool = False, wait_seconds: float | None = None,
+) -> tuple[int, str]:
     """POST `/animation/<name>` and return `(status_code, response_body)`.
 
-    The bridge replies 200 immediately and runs the behavior in a
-    background thread, so this call should
-    always be fast. Raises `RuntimeError` if the bridge is
-    unreachable.
+    By default the bridge queues the clip. Supplying its expected runtime
+    requests a completion receipt and adds that runtime to the HTTP timeout.
 
     `sound_off=True` appends `?sound=off` so the bridge mutes the
     behavior's embedded audio files before running it — required for
@@ -46,11 +46,18 @@ def post_animation(animation_name: str, *, sound_off: bool = False) -> tuple[int
     master volume.
     """
     endpoint = f"{_bridge_base()}/animation/{quote(animation_name, safe='')}"
+    params = {}
+    timeout = float(ANIMATION_TOOL_HTTP_TIMEOUT_SEC)
     if sound_off:
-        endpoint += "?sound=off"
+        params["sound"] = "off"
+    if wait_seconds is not None:
+        params["wait"] = "1"
+        timeout += wait_seconds
+    if params:
+        endpoint += "?" + urlencode(params)
     req = Request(endpoint, data=b"", method="POST")
     try:
-        with urlopen(req, timeout=float(ANIMATION_TOOL_HTTP_TIMEOUT_SEC)) as response:
+        with urlopen(req, timeout=timeout) as response:
             status = int(getattr(response, "status", response.getcode()))
             body = response.read().decode("utf-8", "ignore")
             return status, body

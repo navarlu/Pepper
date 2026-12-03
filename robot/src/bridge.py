@@ -33,6 +33,7 @@ except Exception:
     from queue import Queue, Empty, Full
 
 from config import (
+    REPO_ROOT,
     ANIMATIONS_FILE,
     BRIDGE_BIND_HOST,
     BRIDGE_AUDIO_SERVICE_TIMEOUT_SEC,
@@ -81,6 +82,9 @@ from utils import (
     to_text,
     wait_for_service,
 )
+
+CTU_MENU = os.path.isfile(os.path.join(REPO_ROOT, ".ctu-menu-enabled"))
+RECEPTIONIST_ACTIVITY = "fel-receptionist/behavior_1"
 
 AUTONOMOUS_LIFE_ABILITIES = (
     "AutonomousBlinking",
@@ -724,6 +728,17 @@ class TabletOverlayHttpServer(threading.Thread):
                 video_device = server_self._video_device
                 awareness = server_self._awareness
                 motion = server_self._motion
+                if CTU_MENU:
+                    try:
+                        focused = life and life.focusedActivity()
+                    except Exception:
+                        focused = None
+                    if focused != RECEPTIONIST_ACTIVITY:
+                        self._write_json(409, {"ok": False, "error": "CTU menu owns the robot"})
+                        return
+                    if path_only in ("/behaviors/stop", "/motion/sleep", "/motion/wake", "/motion/recording"):
+                        self._write_json(409, {"ok": False, "error": "operation would interrupt the focused activity"})
+                        return
                 if path_only == "/camera/snapshot":
                     if video_device is None:
                         self._write_json(503, {"ok": False, "error": "video device unavailable"})
@@ -1148,10 +1163,8 @@ class TabletOverlayHttpServer(threading.Thread):
                             try:
                                 if anim is not None and behavior_local.startswith("animations/"):
                                     fut = anim.run(behavior_local)
-                                    try:
+                                    if fut is not None:
                                         fut.value()
-                                    except Exception:
-                                        pass
                                 else:
                                     bm.runBehavior(behavior_local)
                                 print("[animation] done:", behavior_local)
@@ -1173,20 +1186,24 @@ class TabletOverlayHttpServer(threading.Thread):
                                     undo_sounds()
                         except Exception as bg_exc:
                             print("[animation] failed:", name_local, to_text(bg_exc))
+                            return False
+                        return True
                     # endregion
 
                     if wait_for_completion:
                         # Blocking: run inline and time the gesture so the
                         # recorder knows exactly when Pepper is done.
                         started = time.time()
-                        _run_animation_bg(behavior, name, sound_override)
+                        if not _run_animation_bg(behavior, name, sound_override):
+                            self._write_json(500, {"ok": False, "name": name, "completed": False})
+                            return
                         elapsed_s = round(time.time() - started, 3)
                         print("[animation] completed (sync) behavior=%s name=%s elapsed=%.3fs"
                               % (behavior, name, elapsed_s))
                         self._write_json(
                             200,
                             {"ok": True, "name": name, "behavior": behavior,
-                             "queued": False, "elapsed_s": elapsed_s,
+                             "queued": False, "completed": True, "elapsed_s": elapsed_s,
                              "sound": ("default" if sound_override is None
                                        else ("on" if sound_override else "off"))},
                         )
@@ -1221,8 +1238,10 @@ class TabletOverlayHttpServer(threading.Thread):
                         self._write_json(400, {"ok": False, "error": "missing url"})
                         return
                     try:
-                        tablet_service.showWebview(url)
-                        print("[bridge] tablet navigated via /tablet/url:", url)
+                        if not tablet_service.showWebview(url):
+                            self._write_json(502, {"ok": False, "error": "tablet rejected navigation"})
+                            return
+                        print("[bridge] tablet navigation accepted")
                         self._write_json(200, {"ok": True, "url": url})
                     except Exception as exc:
                         self._write_json(500, {"ok": False, "error": to_text(exc)})
@@ -1770,7 +1789,7 @@ def main():
         try:
             current_state = to_text(life_service.getState())
             print("[life] current state:", current_state)
-            if TOUCH_AUTONOMOUS_LIFE and current_state.lower() == "disabled":
+            if not CTU_MENU and TOUCH_AUTONOMOUS_LIFE and current_state.lower() == "disabled":
                 print("[life] enabling autonomous life -> solitary")
                 life_service.setState("solitary")
         except Exception as life_exc:
@@ -1778,7 +1797,7 @@ def main():
     except Exception:
         life_service = None
 
-    if life_service is not None and TOUCH_AUTONOMOUS_LIFE:
+    if not CTU_MENU and life_service is not None and TOUCH_AUTONOMOUS_LIFE:
         ability_profile = {
             "AutonomousBlinking": LIFE_AUTONOMOUS_BLINKING,
             "BackgroundMovement": LIFE_BACKGROUND_MOVEMENT,
@@ -1879,7 +1898,7 @@ def main():
     # session doesn't keep the shoulder/chest LEDs blinking. If the
     # fault is still live, NAOqi will re-raise it — at which point
     # POST /notifications/clear can be called again manually.
-    if notification_manager is not None:
+    if notification_manager is not None and not CTU_MENU:
         try:
             items = notification_manager.notifications() or []
             cleared = 0
@@ -1906,7 +1925,7 @@ def main():
     # tablet_server.py will overwrite this within a couple of seconds, but
     # this guarantees the gap between bridge-up and tablet_server's first
     # successful POST /tablet/url shows our content, not a foreign app.
-    if tablet_service is not None:
+    if tablet_service is not None and not CTU_MENU:
         try:
             tablet_service.showWebview(_BOOT_ZZZ_DATA_URL)
             print("[bridge] tablet seeded with boot zzz placeholder")
@@ -1972,7 +1991,8 @@ def main():
         motion=motion_service,
         led_manager=led_manager,
     )
-    experiment_state_watcher.start()
+    if not CTU_MENU:
+        experiment_state_watcher.start()
 
     # Audio streaming used to live here: a TCP server that received
     # mono PCM from `services/src/audio_bridge.py` and pushed it

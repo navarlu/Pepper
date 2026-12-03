@@ -1,0 +1,27 @@
+# GPT-Live voice and gesture control
+
+Research checked on 3 December 2026 for Pepper’s LiveKit worker.
+
+## Findings from the guides
+
+OpenAI recommends `gpt-live-1.1` for new sessions. It can listen while speaking and has improved multilingual transcription and accent consistency. The earlier API ID is `gpt-live-1`; its scheduled shutdown is 1 June 2027. The 1.1 prompting guide uses plain-language handoffs. Version 1 uses the special `<|SpawnThinking|>` cue. [GPT-Live-1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [GPT-Live-1 lifecycle](https://developers.openai.com/api/docs/models/gpt-live-1) · [Prompting GPT-Live](https://developers.openai.com/api/docs/guides/live-prompting)
+
+OpenAI’s WebRTC quickstart is the shortest standalone microphone demo. Pepper already gets audio through LiveKit. With Responses delegation, the voice model can continue a conversation while a backend model calls a tool. LiveKit executes the Python function in the worker and returns its result to that backend. OpenAI’s prompting guide recommends short, factual updates through `session.thinking.append` for context the voice model can use silently. [WebRTC quickstart](https://developers.openai.com/api/docs/guides/voice-webrtc?api=live) · [Delegation and tools](https://developers.openai.com/api/docs/guides/live-delegation) · [LiveKit GPT-Live integration](https://docs.livekit.io/agents/models/realtime/gpt-live/) · [Silent context](https://developers.openai.com/api/docs/guides/live-prompting)
+
+## How Pepper uses this
+
+GPT-Live speaks Czech by default, follows the visitor’s language, and hands movement cues to the Responses backend. The backend can choose a right-hand wave, a nod, a right-hand signal for disagreement, or an open-palmed explanation. A gesture can accompany an ordinary greeting or an explanation without the visitor asking for movement. Delegation and playback have latency, so the timing is approximate.
+
+The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
+
+The read-only history tool reports counts and the five latest matching attempts in the current conversation. A question about a past wave can use the latest private update or query this history. A new conversation starts empty.
+
+## Check on Pepper
+
+| Visitor says | Expected behavior |
+|---|---|
+| “Ahoj!” | Pepper greets the visitor and can wave while speaking. |
+| “Zamával jsi mi?” after the wave completes | Pepper can say “Ano, zamával jsem ti pravou rukou.” The question produces no second wave. |
+| “Did you wave?” in a fresh conversation | Pepper answers from the empty session history and stays still. |
+| “Can you nod?” during a wave | If the nod request reaches the worker during playback, it is skipped. Pepper can still listen and reply. |
+| “Did you nod?” after a bridge timeout | Pepper says it could not confirm the nod. |

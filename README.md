@@ -48,6 +48,9 @@ for gesture selection. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)
 
+For gesture delegation, completion feedback, and examples to try on Pepper, see the
+[GPT-Live gesture notes](docs/gpt-live-gestures.md).
+
 ## Animation catalog
 
 The inline-gesture layer reads
