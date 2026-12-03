@@ -1,5 +1,11 @@
 # Reproduce the Pepper animation dataset
 
+This tool builds the gesture descriptions used in the paper’s animation-selection study. Given an inventory of Pepper behaviors, it plays each eligible animation on the robot, records the movement with an external RealSense camera, and sends the clip to Gemini. It saves one JSON annotation per movement and bundles the captions and gesture metadata into a catalog the study agent can read.
+
+The study compares choosing a gesture variant at random with letting a language model choose one from descriptions of the movements. Keeping the pipeline on the paper branch documents how the descriptions were produced. A researcher can inspect the prompt that produced a caption, rebuild the exact catalog from the saved annotations, or repeat the recording and annotation process with a new inventory. The two study conditions are implemented in the [random-variant worker](../../voice-agent/src/agent_gestures_random.py) and the [description-based worker](../../voice-agent/src/agent_gestures_described.py).
+
+## Paper dataset
+
 The paper dataset contains 390 silent, full-color recordings and one Gemini annotation per movement. The recorder excludes the LED-only effect and five looping behaviors in the 396-entry [animation inventory](../../robot/data/animations.json). Gemini sees the video and the designer's behavior path. Its prompt asks it to describe visible motion and plausible interpretations. The annotator records the model ID, uses Pepper's measured playback time when available, and takes the sound flag from the [sound inventory](../../robot/data/animation_metadata/animations_with_sound.json).
 
 ## Rebuild the published catalog offline
