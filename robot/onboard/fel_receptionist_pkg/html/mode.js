@@ -49,13 +49,24 @@
             }).then(null, failed); }
         };
     });
+    function indicator(id, label, tone) {
+        var node = el(id);
+        if (node.textContent !== label) { node.textContent = label; }
+        node.className = tone;
+    }
     function indicators() {
         var wifi = networkUntil > Date.now() ? (onHotspot ? "Connected" : "Disconnected") : "Unknown";
-        el("hotspot").textContent = "Pi hotspot · " + wifi;
+        indicator("hotspot", wifi, wifi === "Connected" ? "good" : wifi === "Disconnected" ? "warning" : "");
         var state = freshUntil > Date.now() ? speechState : "unknown";
         var labels = {running: "Running", idle: "Idle", partial: "Partially running",
                       unavailable: "Unavailable", unknown: "Awaiting Pi"};
-        el("speech").textContent = "Speech Docker · " + labels[state];
+        indicator("speech", labels[state], state === "running" ? "good" :
+                  state === "partial" || state === "unavailable" ? "warning" : "");
+        if (freshUntil <= Date.now() || typeof missingMic !== "boolean") {
+            indicator("mic", "Awaiting Pi", "");
+        } else {
+            indicator("mic", missingMic ? "Missing" : "Detected", missingMic ? "warning" : "good");
+        }
         if (!request) { return; }
         var live = state === "running" && !missingMic && ready === request;
         el("conversation").className = live ? "live" : "";
