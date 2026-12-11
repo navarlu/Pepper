@@ -1,16 +1,15 @@
 # Pepper GPT Live receptionist
 
 Speak into the USB microphone attached to the Raspberry Pi. GPT Live 1.1 hears
-the visitor through LiveKit and streams its reply to Pepper’s speakers. For
-greetings and other moments where movement fits, the voice model delegates
-to a Responses backend. That model can call `play_gesture` with one of four
-choices: `greet`, `affirm`, `deny`, or `explain`. The worker maps each choice
-to one silent Pepper animation and logs whether the robot bridge queued it.
+the visitor through LiveKit and streams its reply to Pepper’s speakers. Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. During conversation
+she delegates body movement to a Responses backend, which can also look up a
+FEL staff member’s work phone, email or office through the university directory.
 
 ## Use Pepper’s CTU menu
 
 Tap **LLM** on either CTU home page, then choose **Mode A** or **Mode B**.
-Both start the current GPT-Live agent with the same tools. The worker receives
+Both offer the backend the same 16 silent movements. Mode A lists clip names.
+Mode B adds each clip’s generated caption. Standalone sessions use Mode A. The worker receives
 the choice in `PEPPER_LLM_SESSION` (mode and unique session ID). The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
@@ -46,7 +45,7 @@ Ctrl+C to stop the conversation. Run the same script for the next visitor.
 
 After the first audio frame appears, say “Hello Pepper, can you wave to me?” into the Pi microphone. Listen for
 the reply from Pepper and watch for the wave. The agent log should show
-`gesture=greet clip=Hey_1 http=200 queued=True` when the bridge accepts
+`gesture=Hey_1 outcome=completed` when the bridge finishes
 the movement. Spoken conversation can continue if the bridge is offline.
 
 Stop the stack with `docker compose --env-file .env -f docker/docker-compose.yml down`.

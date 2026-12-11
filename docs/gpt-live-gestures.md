@@ -10,7 +10,16 @@ OpenAI’s WebRTC quickstart is the shortest standalone microphone demo. Pepper 
 
 ## How Pepper uses this
 
-GPT-Live speaks Czech by default, follows the visitor’s language, and hands movement cues to the Responses backend. The backend can choose a right-hand wave, a nod, a right-hand signal for disagreement, or an open-palmed explanation. A gesture can accompany an ordinary greeting or an explanation without the visitor asking for movement. Delegation and playback have latency, so the timing is approximate.
+The four-gesture baseline is preserved at Git revision
+`6e9831cfb5d4b8b21f399295cd53a56cd1d82569` (local tag
+`gpt-live-four-gesture-baseline`). To inspect its exact prompts and tools, run
+`git show gpt-live-four-gesture-baseline:voice-agent/src/agent_gpt_live.py`.
+
+Both tablet modes now share a voice prompt, a lookup tool, and the same 16 silent clips.
+Mode A shows the backend their names. Mode B also shows the generated short captions
+from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
+what Pepper knows about her lab in both modes. The voice model passes the intended
+point or tone of substantive replies to the backend and continues speaking. Delegation and playback have latency, so the timing is approximate.
 
 The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
 
@@ -25,3 +34,5 @@ The read-only history tool reports counts and the five latest matching attempts 
 | “Did you wave?” in a fresh conversation | Pepper answers from the empty session history and stays still. |
 | “Can you nod?” during a wave | If the nod request reaches the worker during playback, it is skipped. Pepper can still listen and reply. |
 | “Did you nod?” after a bridge timeout | Pepper says it could not confirm the nod. |
+| “Ve které laboratoři jsi?” | Pepper identifies Matěj Hoffmann’s Humanoids Lab from her facts. |
+| “Jaké je pracovní telefonní číslo Matěje Hoffmanna?” | Pepper requests a directory lookup and gives the listed number if available, or explains the result. |

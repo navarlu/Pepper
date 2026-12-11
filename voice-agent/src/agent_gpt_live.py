@@ -6,7 +6,7 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from dotenv import load_dotenv
 from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool, room_io
@@ -14,44 +14,61 @@ from livekit.plugins import openai
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=False)
 from bridge_client import post_animation  # noqa: E402 (reads bridge URL at import)
+from tools.realtime.lookup_person import lookup_person  # noqa: E402
 
 logger = logging.getLogger('pepper.gpt-live')
 server = AgentServer(num_idle_processes=0)
 
-VOICE_INSTRUCTIONS = """You are Pepper, a friendly robot receptionist at ČVUT FEL, Karlovo náměstí.
-Speak Czech by default and follow the visitor’s language. Keep most replies to one or two sentences.
-Backchannel policy: Acknowledge naturally and leave room for the visitor to speak.
-Interruption policy: Yield when interrupted and listen to the visitor’s new turn.
-Delegation policy: You handle the conversation. {handoff} early for a greeting,
-an explicit movement request, or an occasional gesture to accompany agreement, disagreement or
-an explanation. Keep speaking naturally while the body moves. Ordinary small talk needs no gesture.
-Treat movement updates as private context. Mention a gesture only when relevant to the visitor.
-For a question about a past movement, answer from a confirmed outcome. If unclear, {handoff} for a history check and wait for the result. A history question never requests a new movement.
-Only say you did a gesture once completion is confirmed. If uncertain, say so briefly."""
+PEPPER_FACTS = """You are in Matěj Hoffmann’s Humanoids Lab at ČVUT FEL, Karlovo náměstí."""
 
-BACKEND_INSTRUCTIONS = """You control Pepper’s gestures. The voice model conducts the conversation.
-For a question about past or current movement, call gesture_history only, then return the facts.
-For an explicit supported request, call play_gesture once. For conversational accompaniment,
-choose at most one fitting movement early: greet for a hello or goodbye, affirm for agreement,
-deny for mild disagreement, explain for an explanation. Stay still when no gesture fits.
-Leave an unsupported request unexecuted. Never substitute or retry a busy or unconfirmed action.
-Return only a brief factual status for the voice model. Leave greetings and dialogue to Pepper."""
+VOICE_INSTRUCTIONS = """You are Pepper, a humanoid robot. Talk naturally with the person in front of you.
+Start in Czech and follow their language. Keep replies brief and listen when interrupted.
 
-Gesture = Literal['greet', 'affirm', 'deny', 'explain']
+Facts about you
+{facts}
 
-# Silent Stand/Gestures clips and their measured runtimes (robot/data/animation_metadata).
-GESTURES = {
-    'greet': ('Hey_1', 4.5, 'right-hand wave'),
-    'affirm': ('Yes_1', 2.16, 'head nod'),
-    'deny': ('No_1', 2.14, 'right-hand disagreement gesture'),
-    'explain': ('Explain_1', 2.34, 'open-palmed explanatory gesture'),
-}
+Your body and your tools
+As you begin a substantive reply, {handoff} with the point or tone of what you are about to say.
+Keep talking while your body moves. A brief backchannel or pause can pass quietly.
+For a movement request, pass on the visitor’s intent. For a question about a past movement,
+use your private body updates or ask the backend to check. Only claim confirmed movements.
+You can look up a FEL staff member’s work phone, email or office. For contact questions,
+{handoff} with the name and requested detail. Wait for the result before giving it.
+Ask for clarification if needed. Keep handoffs and private updates out of your speech."""
+
+BACKEND_INSTRUCTIONS = """Animate Pepper’s body during conversation. Pepper handles the dialogue.
+Use the intended reply and the visitor’s words to choose one fitting gesture early on most
+substantive turns. Match the meaning, emphasis or tone. Vary movements when the meaning changes.
+Allow stillness for brief acknowledgments or when nothing fits. Call play_gesture once per cue.
+Honor explicit movement requests when supported. Skip unsupported requests and busy movements.
+For a question about past or current motion, check gesture_history without replaying it.
+For staff contact requests, use lookup_person. Return the requested directory field for a clear
+match, ask Pepper to clarify ambiguous names, or report a missing detail or failed lookup.
+Return brief private facts to the voice model. Pepper speaks to the visitor."""
+
+Gesture = Literal[
+    'Hey_1', 'Yes_1', 'No_1', 'Explain_1', 'Explain_4', 'Choice_1', 'But_1', 'CountTwo_1',
+    'IDontKnow_1', 'Listening_1', 'Maybe_1', 'Me_1', 'Please_1', 'BodyTalk_1', 'BodyTalk_4',
+    'Enthusiastic_1',
+]
+CATALOG_PATH = Path(__file__).resolve().parents[2] / 'tools/animation_metadata/data/animation_catalog.json'
+CATALOG = {clip['name']: clip for clip in json.loads(CATALOG_PATH.read_text(encoding='utf-8'))}
+GESTURES = {name: CATALOG[name] for name in get_args(Gesture)}
+
+
+def backend_instructions(mode: str) -> str:
+    menu = [
+        f"{name} — {clip['caption']}" if mode == 'B' else name
+        for name, clip in GESTURES.items()
+    ]
+    return BACKEND_INSTRUCTIONS + '\n\nAvailable movements\n' + '\n'.join(menu)
 
 
 class Pepper(Agent):
     def __init__(self, model: str = 'gpt-live-1.1') -> None:
         handoff = 'generate <|SpawnThinking|>' if model == 'gpt-live-1' else 'delegate to the backend'
-        super().__init__(instructions=VOICE_INSTRUCTIONS.format(handoff=handoff))
+        super().__init__(instructions=VOICE_INSTRUCTIONS.format(handoff=handoff, facts=PEPPER_FACTS),
+                         tools=[lookup_person])
         self._history: list[tuple[str, str]] = []
         self._playback: asyncio.Task | None = None
         self._busy_until = 0.0
@@ -68,30 +85,31 @@ class Pepper(Agent):
 
     @function_tool
     async def play_gesture(self, gesture: Gesture) -> str:
-        """Request one wave (greet), nod (affirm), hand signal for no (deny), or open palms (explain)."""
+        """Play one movement from the available menu."""
         if gesture not in GESTURES:
             return 'Unsupported gesture; no movement requested.'
-        clip, duration, description = GESTURES[gesture]
+        duration = GESTURES[gesture]['duration_s']
         if (self._playback and not self._playback.done()) or time.monotonic() < self._busy_until:
-            skipped = f'{description}: skipped because another movement may be active.'
+            skipped = f'{gesture}: skipped because another movement may be active.'
             self._history.append((gesture, skipped))
+            logger.info(skipped)
             return skipped
         index = len(self._history)
-        pending = f'{description}: requested, awaiting completion.'
+        pending = f'{gesture}: requested, awaiting completion.'
         self._history.append((gesture, pending))
         # Playback outlives the tool turn if the visitor interrupts.
-        self._playback = asyncio.create_task(self._finish_gesture(gesture, index, clip, duration, description))
+        self._playback = asyncio.create_task(self._finish_gesture(gesture, index, duration))
+        logger.info(pending)
         return pending
 
-    async def _finish_gesture(self, gesture: Gesture, index: int, clip: str, duration: float,
-                              description: str) -> None:
+    async def _finish_gesture(self, gesture: Gesture, index: int, duration: float) -> None:
         outcome = 'completion unconfirmed'
         try:
-            status, body = await asyncio.to_thread(post_animation, clip, wait_seconds=duration)
+            status, body = await asyncio.to_thread(post_animation, gesture, wait_seconds=duration)
             ack = json.loads(body)
             if isinstance(ack, dict):
                 if (status == 200 and ack.get('ok') is True and ack.get('completed') is True
-                        and ack.get('name') == clip):
+                        and ack.get('name') == gesture):
                     outcome = 'completed'
                 elif status == 202 and ack.get('status') == 'pepper_unavailable':
                     outcome = 'skipped because Pepper was unavailable'
@@ -101,9 +119,9 @@ class Pepper(Agent):
             logger.warning('gesture=%s bridge error: %s', gesture, exc)
         if outcome == 'completion unconfirmed':
             self._busy_until = time.monotonic() + duration
-        fact = f'{description}: {outcome}.'
+        fact = f'{gesture}: {outcome}.'
         self._history[index] = (gesture, fact)
-        logger.info('gesture=%s clip=%s outcome=%s', gesture, clip, outcome)
+        logger.info('gesture=%s outcome=%s', gesture, outcome)
         try:
             self.realtime_llm_session.append_thinking(f'Pepper body update: {fact}')
         except RuntimeError as exc:
@@ -116,7 +134,7 @@ async def entrypoint(ctx: JobContext) -> None:
     backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-luna')
     voice = os.getenv('GPT_LIVE_VOICE', 'marin')
     selected_session = os.getenv('PEPPER_LLM_SESSION', '')
-    mode = selected_session.partition('-')[0]
+    mode = selected_session.partition('-')[0] or 'A'
     identity = os.getenv('USER_IDENTITY', 'user')
     session = AgentSession(llm=openai.realtime.GPTLiveModel(
         model=model,
@@ -124,7 +142,7 @@ async def entrypoint(ctx: JobContext) -> None:
         delegation='responses',
         responses_options={
             'model': backend,
-            'instructions': BACKEND_INSTRUCTIONS,
+            'instructions': backend_instructions(mode),
             'parallel_tool_calls': False,
         },
     ))
@@ -139,8 +157,7 @@ async def entrypoint(ctx: JobContext) -> None:
     logger.info('Starting GPT-Live voice=%s model=%s backend=%s mic=%s', voice, model, backend, identity)
     closed = asyncio.Event()
     session.on("close", lambda *_: closed.set())
-    if mode:
-        logger.info("Tablet selected Mode %s", mode)
+    logger.info("Gesture mode=%s session=%s clips=%d", mode, selected_session or "standalone", len(GESTURES))
     await ctx.connect()
     await session.start(
         agent=Pepper(model),
