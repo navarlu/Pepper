@@ -6,6 +6,7 @@ never changes Pepper's focus or motion; it only reconciles the Pi-side services.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
@@ -185,11 +186,29 @@ class ServiceController:
                     )
 
 
+def speech_status() -> str:
+    """Inspect the actual speech containers, including after an external stop."""
+    try:
+        result = subprocess.run(COMPOSE + ("ps", "--services", "--status=running"),
+                                check=True, capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError) as exc:
+        log.warning("Cannot inspect speech containers: %s", exc)
+        return "unavailable"
+    running = set(result.stdout.splitlines())
+    required = {"livekit", "orchestrator", "dispatcher", *CONVERSATION_WORKERS}
+    if not running.intersection(CONVERSATION_WORKERS + ("dispatcher",)):
+        return "idle"
+    if not required.issubset(running):
+        return "partial"
+    return "running"
+
+
 def observe_focus(url: str, controller: ServiceController, exiting: threading.Event) -> None:
     import qi
 
     session = None
     memory = None
+    next_status = 0.0
     published_ready = None
     last_focus = None
     last_error = None
@@ -235,6 +254,16 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                 controller.select(request)
                 last_active_seen = time.monotonic() if request else None
                 if focus == FOCUS:
+                    if time.monotonic() >= next_status:
+                        state = speech_status()
+                        pcm = Path("/proc/asound/pcm")
+                        try:
+                            missing_mic = "capture" not in pcm.read_text()
+                        except FileNotFoundError:
+                            missing_mic = True
+                        sample = json.dumps([time.monotonic_ns(), state, missing_mic])
+                        memory.insertData("FEL/LLM/SpeechStatus", sample, _async=True).value(timeout_ms(QI_CALL_MS))
+                        next_status = time.monotonic() + 3
                     ready = ""
                     if request:
                         try:
@@ -246,6 +275,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                         memory.insertData("FEL/LLM/Ready", ready, _async=True).value(timeout_ms(QI_CALL_MS))
                         published_ready = ready
                 else:
+                    next_status = 0.0
                     published_ready = None
                 exiting.wait(POLL_SEC)
             except Exception as exc:

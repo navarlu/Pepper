@@ -1,6 +1,9 @@
 (function () {
     var memory, session, request = "", busy = false;
     var requestKey = "FEL/LLM/Request", readyKey = "FEL/LLM/Ready";
+    var connection, previousSample, freshUntil = 0, speechState, missingMic, ready;
+    var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
+    var hotspotName = "lucas-wifi";
     function el(id) { return document.getElementById(id); }
     function controls() {
         el("modeA").disabled = el("modeB").disabled = !memory || busy;
@@ -13,6 +16,7 @@
     }
     function render(value) {
         request = value || "";
+        ready = "";
         el("picker").hidden = !!request;
         el("conversation").hidden = !request;
         el("conversation").className = "";
@@ -45,21 +49,72 @@
             }).then(null, failed); }
         };
     });
+    function indicators() {
+        var wifi = networkUntil > Date.now() ? (onHotspot ? "Connected" : "Disconnected") : "Unknown";
+        el("hotspot").textContent = "Pi hotspot · " + wifi;
+        var state = freshUntil > Date.now() ? speechState : "unknown";
+        var labels = {running: "Running", idle: "Idle", partial: "Partially running",
+                      unavailable: "Unavailable", unknown: "Awaiting Pi"};
+        el("speech").textContent = "Speech Docker · " + labels[state];
+        if (!request) { return; }
+        var live = state === "running" && !missingMic && ready === request;
+        el("conversation").className = live ? "live" : "";
+        var message = "Starting…";
+        if (state === "unknown") { message = "Waiting for the Pi controller…"; }
+        else if (state === "unavailable") { message = "Cannot reach Docker on the Pi."; }
+        else if (missingMic) { message = "Connect the USB microphone receiver to the Pi."; }
+        else if (live) { message = "Conversation active"; }
+        el("status").textContent = message;
+    }
+    function checkNetwork() {
+        if (!connection) { return; }
+        var probe = ++networkPoll;
+        connection.services().then(function (services) {
+            if (probe !== networkPoll || !connection) { return; }
+            onHotspot = services.some(function (pairs) {
+                var fields = {};
+                pairs.forEach(function (pair) { fields[pair[0]] = pair[1]; });
+                return fields.Name === hotspotName && (fields.State === "ready" || fields.State === "online");
+            });
+            networkUntil = Date.now() + 9000;
+            indicators();
+        }, function () { /* Last successful reading expires automatically. */ });
+    }
+    function checkSpeech() {
+        indicators();
+        if (!memory) { return; }
+        var probe = ++pollNumber, expected = request;
+        memory.getListData(["FEL/LLM/SpeechStatus", readyKey]).then(function (values) {
+            if (probe !== pollNumber || !memory || !values[0]) { return; }
+            var sample = JSON.parse(values[0]);
+            // Observe a changing heartbeat. Pepper and the tablet have independent clocks.
+            if (previousSample && previousSample !== values[0]) {
+                freshUntil = Date.now() + 9000;
+            }
+            previousSample = values[0];
+            speechState = sample[1];
+            missingMic = sample[2];
+            if (expected === request) { ready = values[1]; }
+            indicators();
+        }, function () { /* A stopped controller cannot refresh the heartbeat. */ });
+    }
     QiSession(function (s) {
         session = s;
+        s.service("ALConnectionManager").then(function (manager) {
+            connection = manager;
+            checkNetwork();
+        }, function () { networkUntil = 0; indicators(); });
         s.service("ALMemory").then(function (m) {
             memory = m;
             memory.getData(requestKey).then(render, failed);
+            checkSpeech();
         }, failed);
-    }, function () { memory = session = null; failed(); }, location.host);
-    setInterval(function () {
-        if (!memory || !request) { return; }
-        var expected = request;
-        memory.getData(readyKey).then(function (value) {
-            if (request !== expected) { return; }
-            var live = value === expected;
-            el("conversation").className = live ? "live" : "";
-            el("status").textContent = live ? "Conversation active" : "Starting…";
-        }, failed);
-    }, 750);
+    }, function () {
+        memory = session = connection = previousSample = null;
+        networkUntil = freshUntil = 0;
+        indicators();
+        failed();
+    }, location.host);
+    setInterval(checkNetwork, 3500);
+    setInterval(checkSpeech, 1000);
 }());
