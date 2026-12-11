@@ -18,8 +18,7 @@ The four-gesture baseline is preserved at Git revision
 Both tablet modes now share a voice prompt, a lookup tool, and the same 16 silent clips.
 Mode A shows the backend their names. Mode B also shows the generated short captions
 from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
-what Pepper knows about her lab in both modes. The voice model passes the intended
-point or tone of substantive replies to the backend and continues speaking. Delegation and playback have latency, so the timing is approximate.
+what Pepper knows about her lab in both modes. The voice model can cue the backend during a visitor’s turn or when a point in Pepper’s reply would benefit from movement. The backend can choose a gesture or stay still. Delegation and playback have latency, so the timing is approximate.
 
 The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
 
@@ -31,7 +30,7 @@ The read-only history tool reports counts and the five latest matching attempts 
 |---|---|
 | “Ahoj!” | Pepper greets the visitor and can wave while speaking. |
 | “Zamával jsi mi?” after the wave completes | Pepper can say “Ano, zamával jsem ti pravou rukou.” The question produces no second wave. |
-| “Did you wave?” in a fresh conversation | Pepper answers from the empty session history and stays still. |
+| “Did you wave?” in a fresh conversation | Pepper answers from the session history without replaying the wave. |
 | “Can you nod?” during a wave | If the nod request reaches the worker during playback, it is skipped. Pepper can still listen and reply. |
 | “Did you nod?” after a bridge timeout | Pepper says it could not confirm the nod. |
 | “Ve které laboratoři jsi?” | Pepper identifies Matěj Hoffmann’s Humanoids Lab from her facts. |
