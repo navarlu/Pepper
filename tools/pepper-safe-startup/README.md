@@ -10,8 +10,16 @@ and requests the Autonomous Life state `disabled`. It reads the state back and
 retries up to ten times until it sees `disabled`. It also disables autonomous
 blinking, background movement, basic awareness, listening movement, and speaking
 movement. It then asks Pepper to wake up and move to `StandInit` at speed 0.6,
-records passive and active diagnoses, waits ten seconds, and sets the output
-volume to 60.
+records passive and active diagnoses, waits 35 seconds, and sets the output
+volume to 60. In CTU mode the Pi bridge leaves volume control to Pepper.
+Audio before ALAudioDevice becomes available cannot be muted by this script.
+
+After muting, the script acknowledges the exact English Error 713 back-right
+laser notification once if present. It logs the warning in
+`/home/nao/safe_startup_onboard.log` and leaves other alerts and later
+recurrences alone. This removes the notification indicator only. Check
+`ALDiagnosis.getPassiveDiagnosis` before use and keep the base stationary
+while the laser fault persists.
 
 On 3 December 2026 the installed script and manifest matched this package byte
 for byte. The boot log recorded a passive `LaserSensor/Right` diagnosis and an

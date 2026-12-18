@@ -1,47 +1,72 @@
 <?xml version="1.0" encoding="UTF-8" ?><ChoregrapheProject xmlns="http://www.aldebaran-robotics.com/schema/choregraphe/project.xsd" xar_version="3"><Box name="root" id="-1" localization="8" tooltip="Root box of Choregraphe&apos;s behavior. Highest level possible." x="0" y="0"><bitmap>media/images/box/root.png</bitmap><script language="4"><content><![CDATA[]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="Box behavior stops when a signal is received on this input." id="3" /><Input name="ALMotion/Stiffness/wakeUpFinished" type="0" type_size="1" nature="4" stm_value_name="ALMotion/Stiffness/wakeUpFinished" inner="1" tooltip="ALMotion/Stiffness/wakeUpFinished desc" id="4" /><Input name="energyOff" type="0" type_size="1" nature="4" stm_value_name="energyOff" inner="1" tooltip="energyOff desc" id="5" /><Input name="openSelfPresentation" type="0" type_size="1" nature="4" stm_value_name="openSelfPresentation" inner="1" tooltip="openSelfPresentation desc" id="6" /><Input name="openChatBlock" type="0" type_size="1" nature="4" stm_value_name="openChatBlock" inner="1" tooltip="openChatBlock desc" id="7" /><Input name="openLabPresentation" type="0" type_size="1" nature="4" stm_value_name="openLabPresentation" inner="1" tooltip="openLabPresentation desc" id="8" /><Input name="openPerformance" type="0" type_size="1" nature="4" stm_value_name="openPerformance" inner="1" tooltip="openPerformance desc" id="9" /><Input name="setNoVolume" type="0" type_size="1" nature="4" stm_value_name="setNoVolume" inner="1" tooltip="setNoVolume desc" id="10" /><Input name="setLowVolume" type="0" type_size="1" nature="4" stm_value_name="setLowVolume" inner="1" tooltip="setLowVolume desc" id="11" /><Input name="setHighVolume" type="0" type_size="1" nature="4" stm_value_name="setHighVolume" inner="1" tooltip="setHighVolume desc" id="12" /><Input name="cz" type="0" type_size="1" nature="4" stm_value_name="cz" inner="1" tooltip="cz desc" id="13" /><Input name="en" type="0" type_size="1" nature="4" stm_value_name="en" inner="1" tooltip="en desc" id="14" /><Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished." id="15" /><Timeline enable="0"><BehaviorLayer name="behavior_layer1"><BehaviorKeyframe name="keyframe1" index="1"><Diagram><Box name="Show App" id="2" localization="8" tooltip="Loads the application on the tablet, if it exists, and displays the webview.&#x0A;&#x0A;V1.0.0&#x0A;" x="112" y="14"><bitmap>media/images/box/root.png</bitmap><script language="4"><content><![CDATA[
 
+import threading
+
 class MyClass(GeneratedClass):
 
     def __init__(self):
         GeneratedClass.__init__(self)
 
     def onLoad(self):
-        self.isRunning = False
+        self.connections = []
+        self.running = False
+        self.displayLock = threading.Lock()
 
     def onUnload(self):
-        self.isRunning = False
-
-    def _getTabletService(self):
-        tabletService = None
-        try:
-            tabletService = self.session().service("ALTabletService")
-        except Exception as e:
-            self.logger.error(e)
-        return tabletService
+        self.running = False
+        for sub, connection in self.connections:
+            try:
+                sub.signal.disconnect(connection)
+            except Exception as exc:
+                self.logger.warning("CTU disconnect failed: %s" % exc)
+        self.connections = []
 
     def onInput_onStart(self):
-        if self.isRunning:
-            return # already running, nothing to do
-        self.isRunning = True
-        # We create TabletService here in order to avoid
-        # problems with connections and disconnections of the tablet during the life of the application
-        tabletService = self._getTabletService()
-        appName = self.packageUid()
-        state = False
-        if appName:
-            if tabletService:
-                if tabletService.loadApplication(appName):
-                    self.logger.info("Successfully set application: %s" % appName)
-                    tabletService.showWebview()
-                    state = True
-                else:
-                    self.logger.warning("Got tablet service, but failed to set application: %s" % appName)
-            else:
-                self.logger.warning("Couldn't find tablet service, so can't set application: %s" % appName)
-        if state:
+        if self.running:
+            return
+        self.running = True
+        self.memory = self.session().service("ALMemory")
+        # This default behavior can start before Life replaces the page
+        # with bubbles. Life then grants focus without restarting the box.
+        for event, callback in (("LeftBumperPressed", self.bumper),
+                                ("RightBumperPressed", self.bumper),
+                                ("AutonomousLife/FocusedActivity", self.focusChanged)):
+            try:
+                sub = self.memory.subscriber(event)
+                self.connections.append((sub, sub.signal.connect(callback)))
+            except Exception as exc:
+                self.logger.error("CTU subscription failed for %s: %s" % (event, exc))
+        if self.showHome("start"):
             self.onSuccess()
         else:
-            self.onFailure()]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Output name="onSuccess" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished successfully." id="3" /><Output name="onFailure" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished unsuccessfully." id="4" /></Box><Box name="Performances" id="10" localization="8" tooltip="This box is empty and should be used to create any box diagram you would like.&#x0A;&#x0A;To edit its diagram, double-click on it." x="236" y="413"><bitmap>media/images/box/box-diagram.png</bitmap><script language="4"><content><![CDATA[]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="3" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="Box behavior stops when a signal is received on this input." id="3" /><Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished." id="4" /><Timeline enable="0"><BehaviorLayer name="behavior_layer1"><BehaviorKeyframe name="keyframe1" index="1"><Diagram><Box name="Saxophone" id="6" localization="8" tooltip="ID : #04D 0001&#x0A;&#x0A;===================&#x0A;&#x0A;Tags : &#x0A;- Saxophone" x="395" y="110"><bitmap>media/images/box/movement/move.png</bitmap><script language="4"><content><![CDATA[]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="Box behavior stops when a signal is received on this input." id="3" /><Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished." id="4" /><Timeline enable="1" fps="25" start_frame="1" end_frame="-1" size="262"><BehaviorLayer name="behavior_layer1"><BehaviorKeyframe name="keyframe40" index="40"><Diagram><Box name="Play Sound" id="1" localization="8" tooltip="Play a sound file. Select the file in parameters. The format of the file can be wav or ogg (on virtual robot) and also mp3 (on a real robot).&#x0A;&#x0A;Note: There can be some delay to play ogg or mp3 (on a robot) files. We advise you to use wav if&#x0A;you want a fast play of the file." x="156" y="75"><bitmap>media/images/box/interaction/play_music.png</bitmap><script language="4"><content><![CDATA[class MyClass(GeneratedClass):
+            self.onFailure()
+
+    def focusChanged(self, activity):
+        if activity == self.packageUid() + "/behavior_1":
+            self.showHome("focus")
+
+    def bumper(self, value):
+        if value:
+            self.showHome("front bumper")
+
+    def showHome(self, reason):
+        with self.displayLock:
+            if not self.running:
+                return False
+            try:
+                app = self.packageUid()
+                if reason != "start":
+                    focus = self.memory.getData("AutonomousLife/FocusedActivity")
+                    if focus and focus != app + "/behavior_1":
+                        return False
+                tablet = self.session().service("ALTabletService")
+                if tablet.loadApplication(app) and self.running and tablet.showWebview():
+                    self.logger.info("CTU home displayed (%s)" % reason)
+                    return True
+                self.logger.warning("CTU home rejected (%s)" % reason)
+            except Exception as exc:
+                self.logger.error("CTU home failed (%s): %s" % (reason, exc))
+            return False]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Output name="onSuccess" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished successfully." id="3" /><Output name="onFailure" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished unsuccessfully." id="4" /></Box><Box name="Performances" id="10" localization="8" tooltip="This box is empty and should be used to create any box diagram you would like.&#x0A;&#x0A;To edit its diagram, double-click on it." x="236" y="413"><bitmap>media/images/box/box-diagram.png</bitmap><script language="4"><content><![CDATA[]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="3" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="Box behavior stops when a signal is received on this input." id="3" /><Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished." id="4" /><Timeline enable="0"><BehaviorLayer name="behavior_layer1"><BehaviorKeyframe name="keyframe1" index="1"><Diagram><Box name="Saxophone" id="6" localization="8" tooltip="ID : #04D 0001&#x0A;&#x0A;===================&#x0A;&#x0A;Tags : &#x0A;- Saxophone" x="395" y="110"><bitmap>media/images/box/movement/move.png</bitmap><script language="4"><content><![CDATA[]]></content></script><Input name="onLoad" type="1" type_size="1" nature="0" inner="1" tooltip="Signal sent when diagram is loaded." id="1" /><Input name="onStart" type="1" type_size="1" nature="2" inner="0" tooltip="Box behavior starts when a signal is received on this input." id="2" /><Input name="onStop" type="1" type_size="1" nature="3" inner="0" tooltip="Box behavior stops when a signal is received on this input." id="3" /><Output name="onStopped" type="1" type_size="1" nature="1" inner="0" tooltip="Signal sent when box behavior is finished." id="4" /><Timeline enable="1" fps="25" start_frame="1" end_frame="-1" size="262"><BehaviorLayer name="behavior_layer1"><BehaviorKeyframe name="keyframe40" index="40"><Diagram><Box name="Play Sound" id="1" localization="8" tooltip="Play a sound file. Select the file in parameters. The format of the file can be wav or ogg (on virtual robot) and also mp3 (on a real robot).&#x0A;&#x0A;Note: There can be some delay to play ogg or mp3 (on a robot) files. We advise you to use wav if&#x0A;you want a fast play of the file." x="156" y="75"><bitmap>media/images/box/interaction/play_music.png</bitmap><script language="4"><content><![CDATA[class MyClass(GeneratedClass):
     def __init__(self):
         GeneratedClass.__init__(self, False)
 

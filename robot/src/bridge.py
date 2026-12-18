@@ -1974,16 +1974,21 @@ def main():
         print("[pepper_audio] setParameter warning:", to_text(e))
 
     runtime_volume_watcher = None
-    try:
-        startup_volume = _state_output_volume(PEPPER_OUTPUT_VOLUME)
-        audio.setOutputVolume(startup_volume)
-        current_volume = audio.getOutputVolume()
-        print("[pepper_audio] output volume set to", current_volume)
-        _write_runtime_state({"pepper_output_volume": int(current_volume)})
-        runtime_volume_watcher = RuntimeVolumeWatcher(audio, int(current_volume))
-        runtime_volume_watcher.start()
-    except Exception as e:
-        print("[pepper_audio] setOutputVolume warning:", to_text(e))
+    if CTU_MENU:
+        # The onboard startup service owns the quiet window and restores
+        # volume. A reconnect must also preserve the tablet's volume choice.
+        print("[pepper_audio] CTU mode: leaving output volume to Pepper")
+    else:
+        try:
+            startup_volume = _state_output_volume(PEPPER_OUTPUT_VOLUME)
+            audio.setOutputVolume(startup_volume)
+            current_volume = audio.getOutputVolume()
+            print("[pepper_audio] output volume set to", current_volume)
+            _write_runtime_state({"pepper_output_volume": int(current_volume)})
+            runtime_volume_watcher = RuntimeVolumeWatcher(audio, int(current_volume))
+            runtime_volume_watcher.start()
+        except Exception as e:
+            print("[pepper_audio] setOutputVolume warning:", to_text(e))
 
     # Drive Pepper's wake/sleep state from state.json.experiment_active.
     # The experiment runner writes that flag (+ heartbeat); this watcher

@@ -24,7 +24,12 @@ CALL_TIMEOUT_MS = 15000
 # Keep this aligned with the currently deployed RPi fallback setting.
 SAFE_STARTUP_VOLUME = 60
 STARTUP_QUIET_VOLUME = 0
-STARTUP_QUIET_SETTLE_SEC = 10.0
+STARTUP_QUIET_SETTLE_SEC = 35.0
+# Acknowledge only the known boot message. Never clear unrelated alerts.
+LASER_BOOT_MESSAGE = (
+    "Error 713: I can't move anymore. I detected an error on 1 of my vital devices: "
+    "back right laser. Please try to reboot me to fix the problem."
+)
 
 AUTONOMOUS_ABILITIES = (
     "AutonomousBlinking",
@@ -76,10 +81,7 @@ def configure_logging():
     return logger
 
 
-prepare_qi_environment()
-import qi  # noqa: E402
-
-log = configure_logging()
+log = logging.getLogger("safe-startup-onboard")
 
 
 def async_value(fn, args=(), timeout_ms=CALL_TIMEOUT_MS):
@@ -102,6 +104,8 @@ def safe(label, fn, args=(), timeout_ms=CALL_TIMEOUT_MS, validator=None):
 
 
 def connect_session():
+    import qi
+
     deadline = time.time() + CONNECT_BUDGET_SEC
     attempt = 0
     while time.time() < deadline:
@@ -147,6 +151,23 @@ def disable_autonomous_life(life):
     return False
 
 
+def acknowledge_boot_laser(session):
+    try:
+        manager = wait_service(session, "ALNotificationManager", timeout_sec=3.0)
+        items = async_value(manager.notifications, timeout_ms=3000)
+        for item in items or []:
+            alert = dict(item)
+            if alert.get("message") == LASER_BOOT_MESSAGE and alert.get("severity") == "error":
+                log.warning("Acknowledging boot alert %s, sensor still faulty: %s",
+                            alert["id"], alert["message"])
+                safe("acknowledge laser boot notification", manager.remove,
+                     (int(alert["id"]),), timeout_ms=3000)
+                return
+        log.info("No matching laser boot notification")
+    except Exception as exc:
+        log.warning("Could not check laser boot notification: %s", exc)
+
+
 def run_safe_startup():
     log.info("boot run started")
     session = connect_session()
@@ -159,6 +180,8 @@ def run_safe_startup():
              audio.setOutputVolume, (STARTUP_QUIET_VOLUME,))
         ok, volume = safe("ALAudioDevice.getOutputVolume()", audio.getOutputVolume)
         checks.append(ok and volume == STARTUP_QUIET_VOLUME)
+
+        acknowledge_boot_laser(session)
 
         motion = wait_service(session, "ALMotion")
         life = wait_service(session, "ALAutonomousLife")
@@ -222,6 +245,8 @@ def run_safe_startup():
 
 
 def main():
+    prepare_qi_environment()
+    configure_logging()
     try:
         run_safe_startup()
     except Exception as exc:

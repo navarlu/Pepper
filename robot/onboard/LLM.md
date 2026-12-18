@@ -10,7 +10,10 @@ Edit the Czech home page in `html/index.html` and the English page in
 The editable LLM package lives in `robot/onboard/fel_receptionist_pkg/`.
 Pepper identifies its behavior as `fel-receptionist/behavior_1`. Its HTML and
 JavaScript implement the mode picker, conversation indicator, Home and volume
-controls. The Choregraphe behavior opens that page and handles the bumpers.
+controls. The receptionist behavior switches focus to CTU on either front
+bumper. The CTU Show App box reloads the home page on either front bumper
+and when CTU gains focus. This recovers from the bubbles screen replacing
+the page between default behavior startup and Autonomous Life taking focus.
 The page shares icons and CSS with the installed CTU demo.
 
 The Pi runs `robot/scripts/ctu_mode_controller.py` as a systemd user service.

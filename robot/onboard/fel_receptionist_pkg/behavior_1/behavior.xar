@@ -29,12 +29,10 @@ class MyClass(GeneratedClass):
 
     def bumper(self, value):
         if value and not self.leaving:
-            self.leaving = True
-            try:
-                self.life.switchFocus("demo_czc-10cb16/behavior_1", _async=True)
-            except Exception:
-                self.leaving = False
-                raise
+            # A rejected asynchronous request must not lock out later presses.
+            # Only onUnload confirms that the behavior actually exited.
+            self.logger.info("Front bumper requested CTU home")
+            self.life.switchFocus("demo_czc-10cb16/behavior_1", _async=True)
 
     def onUnload(self):
         self.leaving = True
