@@ -56,6 +56,8 @@ Leave the LLM session stopped so the USB mic is free. Run `uv run python tools/m
 
 Both microphones are selected initially. Type `p` for Pepper, `d` for DJI or `b` for both, then press Enter. Enter a distance such as `1.5` to label subsequent takes in metres. Press Enter at an empty prompt and wait for **SPEAK**. Say the same short phrase at each distance. Type `q` to exit.
 
+For individual Pepper microphones, type `a` and press Enter, then press Enter again to record. This captures all four channels together with remixing disabled and sends four separate transcription requests. To transcribe just one, select `p1` (rear-left), `p2` (rear-right), `p3` (front-left) or `p4` (front-right). These are Pepper’s PulseAudio labels. The original `p` and `b` modes still use Pepper’s mono mix. The loudest 100 ms reading helps spot short bursts that the seven-second average can hide.
+
 Each seven-second take goes to OpenAI for transcription once per selected mic. Audio and transcripts are not saved to disk by the script. Compare words, names and numbers first. The level includes background noise and each device has its own gain. This test bypasses LiveKit and echo cancellation and leaves the receptionist configuration unchanged.
 
 ## Services

@@ -23,22 +23,30 @@ DJI_DEVICE = "plughw:MINI,0"
 HOST = os.getenv("PEPPER_SSH_HOST") or urlparse(os.getenv("PEPPER_QI_URL", "")).hostname or "10.42.0.205"
 USER = os.getenv("PEPPER_SSH_USER") or "nao"
 KEY = Path.home() / ".ssh/pepper"
-MODES = {"p": ("Pepper",), "d": ("DJI",), "b": ("Pepper", "DJI")}
+CHANNELS = ("rear-left", "rear-right", "front-left", "front-right")
+ARRAY = "Pepper 4 channels"
+MODES = {"p": ("Pepper",), "d": ("DJI",), "b": ("Pepper", "DJI"),
+         "a": (ARRAY,), **{f"p{i}": (ch,) for i, ch in enumerate(CHANNELS, 1)}}
 
 
 def command(mic):
     if mic == "DJI":
         return ["arecord", "-q", "-D", DJI_DEVICE, "-t", "raw", "-f", "S16_LE",
                 "-c", "1", "-r", str(RATE), "-d", str(SECONDS + 12)]
+    layout = "--channels=1"
+    if mic == ARRAY or mic in CHANNELS:
+        # Match Pepper's PulseAudio source exactly to prevent automatic remixing.
+        layout = f"--channels=4 --channel-map={','.join(CHANNELS)} --no-remix"
     return ["ssh", "-T", "-i", str(KEY), "-o", "BatchMode=yes", "-o",
             "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=5", f"{USER}@{HOST}",
             f"timeout {SECONDS + 12} parec --raw -d alsa_input.PCH.input-microphones "
-            f"--format=s16le --rate={RATE} --channels=1 --latency-msec=40"]
+            f"--format=s16le --rate={RATE} {layout} --latency-msec=40"]
 
 
 def record(mics):
     print("Opening", " + ".join(mics), "— wait for SPEAK", flush=True)
-    target = SECONDS * RATE * 2
+    targets = {name: SECONDS * RATE * 2 * (4 if name == ARRAY or name in CHANNELS else 1)
+               for name in mics}
     clips = {name: bytearray() for name in mics}
     with ExitStack() as stack:
         streams = {}
@@ -68,6 +76,7 @@ def record(mics):
                         deadline = start + SECONDS + 3
                         print(f"SPEAK now for {SECONDS} seconds", flush=True)
                     continue
+                target = targets[name]
                 clips[name].extend(chunk[:target - len(clips[name])])
                 if len(clips[name]) == target:
                     del streams[stream]
@@ -76,6 +85,14 @@ def record(mics):
                 if left != shown:
                     print(f"  {left}s left  ", end="\r", flush=True)
                     shown = left
+    for name in mics:
+        if name == ARRAY or name in CHANNELS:
+            frames = np.frombuffer(clips.pop(name), dtype="<i2").reshape(-1, 4)
+            for i, channel in enumerate(CHANNELS):
+                if name == ARRAY or name == channel:
+                    clips[channel] = frames[:, i].tobytes()
+            if len(set(clips.values())) < len(clips):
+                print("Warning: identical channel data. Check Pepper's channel mapping.")
     print("Recording finished. Transcribing with OpenAI…", flush=True)
     return clips
 
@@ -87,6 +104,8 @@ def transcribe(client, item):
     if not rms:
         return f"{name} | digital silence, skipped upload"
     level = 20 * np.log10(rms / 32768)
+    loudest = np.sqrt(np.max(np.mean(samples.reshape(-1, RATE // 10) ** 2, axis=1)))
+    burst = 20 * np.log10(loudest / 32768)
     clipped = np.mean(np.abs(samples) >= 32767)
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wav:
@@ -102,7 +121,7 @@ def transcribe(client, item):
         if getattr(exc, "status_code", None):
             text += f" HTTP {exc.status_code}"
     elapsed = time.monotonic() - started
-    return f"{name} | {level:.1f} dBFS RMS | {clipped:.2%} clipped | API {elapsed:.1f}s\n  {text}"
+    return f"{name} | {level:.1f} dBFS RMS | loudest 100 ms {burst:.1f} dBFS | {clipped:.2%} clipped | API {elapsed:.1f}s\n  {text}"
 
 
 def main():
@@ -110,8 +129,10 @@ def main():
         raise SystemExit("Set OPENAI_API_KEY in .env or your environment.")
     mode, distance = "b", "unlabelled"
     print(f"{MODEL} • {SECONDS}s per take • audio sent to OpenAI • no local files saved")
-    print("p Pepper | d DJI | b both | type a distance in metres | Enter record | q quit")
-    with OpenAI(timeout=20, max_retries=0) as client, ThreadPoolExecutor(2) as pool:
+    print("a all four Pepper channels (4 requests) | " + " | ".join(
+        f"p{i} {ch}" for i, ch in enumerate(CHANNELS, 1)))
+    print("p Pepper mono | d DJI | b both | type a distance in metres | Enter record | q quit")
+    with OpenAI(timeout=20, max_retries=0) as client, ThreadPoolExecutor(4) as pool:
         while True:
             mics = MODES[mode]
             choice = input(f"[{' + '.join(mics)} / {distance}] > ").strip().lower()
@@ -126,7 +147,7 @@ def main():
                         raise ValueError
                     distance = f"{metres:g} m"
                 except ValueError:
-                    print("Use p, d, b, q, a distance like 1.5, or Enter to record.")
+                    print("Use a, p1–p4, p, d, b, q, a distance like 1.5, or Enter to record.")
             else:
                 try:
                     clips = record(mics)
