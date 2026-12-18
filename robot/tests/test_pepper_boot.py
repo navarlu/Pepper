@@ -1,5 +1,6 @@
 """Offline regression checks for Pepper's onboard scripts and tablet boxes."""
 import importlib.util
+import sys
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, call, patch
@@ -25,6 +26,20 @@ def load_box(package, name):
 
 
 class BootTests(unittest.TestCase):
+    def test_bridge_only_acknowledges_full_charge(self):
+        with patch.object(sys, "path", [str(ROOT / "robot/src")] + sys.path), \
+                patch.dict(sys.modules, {"qi": Mock()}):
+            import bridge
+        manager = Mock()
+        full = dict(message="My battery is now fully charged.", severity="info",
+                    removeOnRead=True, id=2)
+        manager.notifications.return_value.value.return_value = [
+            list(full.items()), dict(full, id=3, severity="error"),
+            dict(full, id=4, message="Low battery"), dict(full, id=5, removeOnRead=False),
+        ]
+        bridge._acknowledge_full_charge(manager)
+        manager.remove.assert_called_once_with(2, _async=True)
+
     def test_ctu_boot_focus_and_repeated_presses(self):
         box = load_box("ctu_demo_pkg", "Show App")
         memory, tablet = Mock(), Mock()
