@@ -50,6 +50,14 @@ the movement. Spoken conversation can continue if the bridge is offline.
 
 Stop the stack with `docker compose --env-file .env -f docker/docker-compose.yml down`.
 
+## Compare Pepper and DJI microphones on the Pi
+
+Leave the LLM session stopped so the USB mic is free. Run `uv run python tools/mic_compare.py` from the repository root. The script uses `OPENAI_API_KEY` from the environment or `.env`. Pepper capture uses the Pi’s existing `~/.ssh/pepper` key and known host. DJI capture uses ALSA device `plughw:MINI,0`.
+
+Both microphones are selected initially. Type `p` for Pepper, `d` for DJI or `b` for both, then press Enter. Enter a distance such as `1.5` to label subsequent takes in metres. Press Enter at an empty prompt and wait for **SPEAK**. Say the same short phrase at each distance. Type `q` to exit.
+
+Each seven-second take goes to OpenAI for transcription once per selected mic. Audio and transcripts are not saved to disk by the script. Compare words, names and numbers first. The level includes background noise and each device has its own gain. This test bypasses LiveKit and echo cancellation and leaves the receptionist configuration unchanged.
+
 ## Services
 
 | Service | Role |
