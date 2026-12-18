@@ -173,6 +173,7 @@ def run_safe_startup():
     session = connect_session()
     checks = []
     audio = None
+    routine_finished = False
 
     try:
         audio = wait_service(session, "ALAudioDevice")
@@ -180,8 +181,6 @@ def run_safe_startup():
              audio.setOutputVolume, (STARTUP_QUIET_VOLUME,))
         ok, volume = safe("ALAudioDevice.getOutputVolume()", audio.getOutputVolume)
         checks.append(ok and volume == STARTUP_QUIET_VOLUME)
-
-        acknowledge_boot_laser(session)
 
         motion = wait_service(session, "ALMotion")
         life = wait_service(session, "ALAutonomousLife")
@@ -217,6 +216,7 @@ def run_safe_startup():
             safe("ALDiagnosis.getActiveDiagnosis()", diagnosis.getActiveDiagnosis)
         except Exception as exc:
             log.warning("[warn] ALDiagnosis unavailable: %s", exc)
+        routine_finished = True
 
     finally:
         try:
@@ -226,6 +226,9 @@ def run_safe_startup():
                     log.info("holding startup quiet volume for %.1f seconds",
                              STARTUP_QUIET_SETTLE_SEC)
                     time.sleep(STARTUP_QUIET_SETTLE_SEC)
+                    # Leave alerts visible if startup aborted before diagnostics.
+                    if routine_finished:
+                        acknowledge_boot_laser(session)
                 finally:
                     safe("restore output volume (%d)" % SAFE_STARTUP_VOLUME,
                          audio.setOutputVolume, (SAFE_STARTUP_VOLUME,))

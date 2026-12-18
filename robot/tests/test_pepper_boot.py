@@ -86,6 +86,27 @@ class StartupTests(unittest.TestCase):
         self.startup = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.startup)
 
+    def test_acknowledge_after_diagnostics_and_wait_before_restoring_volume(self):
+        session, audio, motion, life, posture, diagnosis = [Mock() for _ in range(6)]
+        self.startup.connect_session = Mock(return_value=session)
+        self.startup.wait_service = Mock(side_effect=[audio, motion, life, posture, diagnosis])
+        audio.getOutputVolume.return_value.value.side_effect = [0, 60]
+        life.getState.return_value.value.return_value = "disabled"
+        life.getAutonomousAbilityEnabled.return_value.value.return_value = False
+        motion.getDiagnosisEffectEnabled.return_value.value.return_value = False
+        motion.robotIsWakeUp.return_value.value.return_value = True
+        posture.getPosture.return_value.value.return_value = "StandInit"
+        events = Mock()
+        audio.setOutputVolume = events.volume
+        diagnosis.getActiveDiagnosis = events.diagnose
+        self.startup.acknowledge_boot_laser = events.acknowledge
+        with patch.object(self.startup.time, "sleep", events.wait):
+            self.startup.run_safe_startup()
+        self.assertEqual(events.method_calls, [
+            call.volume(0, _async=True), call.diagnose(_async=True),
+            call.wait(35.0), call.acknowledge(session), call.volume(60, _async=True),
+        ])
+
     def test_restore_even_when_motion_service_fails(self):
         audio, session = Mock(), Mock()
         audio.getOutputVolume.return_value.value.side_effect = [0, 60]
@@ -96,6 +117,7 @@ class StartupTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "no motion"):
                 self.startup.run_safe_startup()
         sleep.assert_called_once_with(35.0)
+        self.startup.acknowledge_boot_laser.assert_not_called()
         self.assertEqual(audio.setOutputVolume.call_args_list,
                          [call(0, _async=True), call(60, _async=True)])
         session.close.assert_called_once()

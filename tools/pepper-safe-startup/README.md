@@ -14,8 +14,9 @@ records passive and active diagnoses, waits 35 seconds, and sets the output
 volume to 60. In CTU mode the Pi bridge leaves volume control to Pepper.
 Audio before ALAudioDevice becomes available cannot be muted by this script.
 
-After muting, the script acknowledges the exact English Error 713 back-right
-laser notification once if present. It logs the warning in
+After the routine and the 35-second wait, just before restoring volume, the
+script acknowledges the exact English Error 713 back-right laser notification
+once if present. An aborted routine leaves alerts visible. It logs the warning in
 `/home/nao/safe_startup_onboard.log` and leaves other alerts and later
 recurrences alone. This removes the notification indicator only. Check
 `ALDiagnosis.getPassiveDiagnosis` before use and keep the base stationary
