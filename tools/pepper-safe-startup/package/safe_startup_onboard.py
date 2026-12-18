@@ -1,6 +1,6 @@
 #!/usr/bin/python
 # -*- coding: utf-8 -*-
-"""One-shot, on-robot safe startup for Pepper/NAOqi 2.5 (Python 2.7)."""
+"""Onboard startup and charge notification handling for Pepper/NAOqi 2.5 (Python 2.7)."""
 from __future__ import print_function
 
 import logging
@@ -13,6 +13,7 @@ QI_PYTHON_PATH = "/opt/aldebaran/lib/python2.7/site-packages"
 QI_LIBRARY_PATH = "/opt/aldebaran/lib"
 LOG_PATH = "/home/nao/safe_startup_onboard.log"
 MAX_LOG_BYTES = 1024 * 1024
+CHARGE_CHECK_SEC = 5.0
 
 NAOQI_URL = "tcp://127.0.0.1:9559"
 CONNECT_BUDGET_SEC = 120.0
@@ -247,15 +248,47 @@ def run_safe_startup():
         log.warning("safe startup complete with warnings: one or more final-state checks failed")
 
 
+def acknowledge_full_charge(manager):
+    for item in async_value(manager.notifications, timeout_ms=1500) or []:
+        alert = dict(item)
+        if (alert.get("severity") == "info"
+                and alert.get("message") == "My battery is now fully charged."
+                and alert.get("removeOnRead") is True):
+            nid = int(alert["id"])
+            async_value(manager.remove, (nid,), timeout_ms=1500)
+            log.info("Acknowledged full charge notification %d", nid)
+
+
+def watch_full_charge():
+    # Keep retries separate from startup. A lost proxy must never repeat motion.
+    while True:
+        session = None
+        try:
+            session = connect_session()
+            manager = wait_service(session, "ALNotificationManager")
+            log.info("Watching full charge notifications locally")
+            while True:
+                acknowledge_full_charge(manager)
+                time.sleep(CHARGE_CHECK_SEC)
+        except Exception as exc:
+            log.warning("Charge monitor disconnected: %s", exc)
+        finally:
+            if session is not None:
+                try:
+                    session.close()
+                except Exception as exc:
+                    log.warning("Charge session close failed: %s", exc)
+        time.sleep(CHARGE_CHECK_SEC)
+
+
 def main():
     prepare_qi_environment()
     configure_logging()
     try:
         run_safe_startup()
     except Exception as exc:
-        # This is an autorun one-shot. Preserve the failure in persistent logs
-        # without asking ServiceManager to restart it in a tight loop.
         log.exception("safe startup aborted: %s", exc)
+    watch_full_charge()
     return 0
 
 

@@ -16,6 +16,9 @@ and when CTU gains focus. This recovers from the bubbles screen replacing
 the page between default behavior startup and Autonomous Life taking focus.
 The page shares icons and CSS with the installed CTU demo.
 
+Startup, bumper handling, CTU pages and notification cleanup run on Pepper
+without the Pi. The LLM picker is also local. Voice sessions need the Pi.
+
 The Pi runs `robot/scripts/ctu_mode_controller.py` as a systemd user service.
 The voice session runs in `voice-agent/src/agent_gpt_live.py`. Both sides
 are needed for a working conversation.

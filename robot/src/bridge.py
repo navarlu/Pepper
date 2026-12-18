@@ -1424,21 +1424,6 @@ def _notification_to_dict(item):
     return out
 
 
-def _acknowledge_full_charge(manager):
-    # The charger may finish long after boot. Preserve all other indicators.
-    try:
-        for item in manager.notifications(_async=True).value(1500) or []:
-            alert = _notification_to_dict(item)
-            if (alert.get("severity") == "info"
-                    and alert.get("message") == "My battery is now fully charged."
-                    and alert.get("removeOnRead") is True):
-                nid = int(alert["id"])
-                manager.remove(nid, _async=True).value(1500)
-                print("[notifications] acknowledged full charge id={}".format(nid))
-    except Exception as exc:
-        print("[notifications] full charge check failed: {}".format(to_text(exc)))
-
-
 def _safe_life_call(life, method_name):
     try:
         return getattr(life, method_name)()
@@ -2045,8 +2030,6 @@ def main():
             try:
                 audio.getOutputVolume()
                 consecutive_probe_failures = 0
-                if CTU_MENU and notification_manager is not None:
-                    _acknowledge_full_charge(notification_manager)
             except Exception as exc:
                 consecutive_probe_failures += 1
                 print("[watchdog] qi session probe failed (%d/3): %s"

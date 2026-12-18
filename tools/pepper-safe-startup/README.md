@@ -78,5 +78,7 @@ Look for a fresh `boot run started` timestamp followed by
 `safe startup complete: final state verified`. For a completion warning,
 inspect the getter values for diagnosis effect, Life state, individual abilities,
 wake state, posture, and volume. For `safe startup aborted`, inspect the
-exception in the same log. The one-shot exits with status zero even after an
-abort, so use the log to judge the result.
+exception in the same log. After the startup attempt the service stays alive
+and checks notifications locally every five seconds. It acknowledges only
+the exact English full-charge information message marked remove-on-read.
+Reconnecting the monitor never repeats the startup routine.
