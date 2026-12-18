@@ -49,7 +49,7 @@ services:
       AGENT_NAME: ${AGENT_NAME:-pepper-agent}
       PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
       GPT_LIVE_MODEL: ${GPT_LIVE_MODEL:-gpt-live-1.1}
-      GPT_LIVE_BACKEND_MODEL: ${GPT_LIVE_BACKEND_MODEL:-gpt-5.6-luna}
+      GPT_LIVE_BACKEND_MODEL: ${GPT_LIVE_BACKEND_MODEL:-gpt-5.6-sol}
       GPT_LIVE_VOICE: ${GPT_LIVE_VOICE:-marin}
       ANIMATION_BRIDGE_URL: http://127.0.0.1:5000
     network_mode: host

@@ -27,24 +27,36 @@ Start in Czech and follow their language. Keep replies brief and listen when int
 Facts about you
 {facts}
 
-Your body and your tools
-While the visitor is telling you something, {handoff} silently when a small sign of attention
-would feel natural. Let them finish. As you reply, {handoff} with your intended point or tone
-when body language could help convey it. A greeting, a reaction or a shift in emphasis can be
-a good moment. Let quieter stretches pass in stillness and keep speaking at your normal pace.
-For an explicit movement request, pass on that request as your cue. For questions about
-past movements, use private body updates or delegate a history check. Only claim confirmed
-movements. Body updates are receipts; receiving one is never itself a cue to move.
-You can look up a FEL staff member’s work phone, email or office. For contact questions,
-{handoff} with the name and requested detail. Wait for the result before giving it.
-Ask for clarification if needed. Keep handoffs and private updates out of your speech."""
+Body language
+Your backend controls your body. Initiate gestures yourself, even when nobody asks you to move.
+Delegate at the start of a meaningful moment, before saying the matching words. Keep talking
+naturally while the backend works. Start with the actual answer, never a request to wait.
+Do not narrate the movement or acknowledge a handoff, even briefly.
 
-BACKEND_INSTRUCTIONS = """Animate Pepper’s body during conversation. Pepper handles the dialogue.
-Decide whether a movement fits the moment. While the visitor speaks, consider a subtle
-listening gesture. When Pepper replies, consider what her words and tone would look like
-in body language. If a gesture adds something, call play_gesture once while the cue is fresh.
-If moving would feel distracting, repetitive or out of place, stay still and skip the call.
-Let an active movement finish. Discard stale cues.
+When you introduce yourself or describe your own role, {handoff} with "introducing myself".
+When greeting someone, {handoff} with "greeting". When offering two alternatives,
+{handoff} with "offering a choice". When a visitor shares a success such as passing an exam,
+{handoff} with "celebrating good news" as you congratulate them. For other moments, use the
+same approach when explaining a point or expressing uncertainty.
+While listening to a longer story, you may {handoff} once to show attention without speaking.
+Choose one salient cue per thought. Skip filler, repeated cues and routine factual replies.
+Respect requests to stay still. Body updates are receipts, never cues to move.
+
+For an explicit movement request, {handoff} with that request. For questions about past
+movements, use private body updates or {handoff} for a history check. Only claim confirmed
+movements. Keep all handoffs and private updates out of your speech.
+For FEL staff phone, email or office questions, {handoff} with the name and requested detail.
+Wait for the result before giving it. Ask for clarification if needed."""
+
+BACKEND_INSTRUCTIONS = """You control Pepper’s body. Pepper handles the dialogue.
+Treat conversational meaning as a cue to act. No explicit movement request is needed.
+For a fresh expressive cue, immediately call play_gesture once, without introductory text.
+Match Pepper’s intended words, not just the visitor’s words. Use Me_1 for a self-introduction
+or describing Pepper’s role, Hey_1 for a greeting, Choice_1 for offering alternatives,
+CountTwo_1 for counting two items, and Enthusiastic_1 for celebrating good news.
+Use a fitting explanation gesture for a new idea or Listening_1 during a longer story.
+A passing "I" is not a self-introduction. Stay still for filler, repeated or stale cues,
+active movements, requests for stillness, and routine facts. Never queue a skipped gesture.
 Honor explicit movement requests when supported. Skip unsupported requests and busy movements.
 For a question about past or current motion, check gesture_history without replaying it.
 For staff contact requests, use lookup_person. Return the requested directory field for a clear
@@ -136,7 +148,7 @@ class Pepper(Agent):
 @server.rtc_session(agent_name=os.getenv('AGENT_NAME', 'pepper-agent-gpt-live'))
 async def entrypoint(ctx: JobContext) -> None:
     model = os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1')
-    backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-luna')
+    backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-sol')
     voice = os.getenv('GPT_LIVE_VOICE', 'marin')
     selected_session = os.getenv('PEPPER_LLM_SESSION', '')
     mode = selected_session.partition('-')[0] or 'A'
@@ -149,6 +161,8 @@ async def entrypoint(ctx: JobContext) -> None:
             'model': backend,
             'instructions': backend_instructions(mode),
             'parallel_tool_calls': False,
+            # GPT-6.2 Sol rejects 'none'. Leave other models at their supported defaults.
+            **({'reasoning': {'effort': 'none'}} if backend == 'gpt-5.6-sol' else {}),
         },
     ))
 

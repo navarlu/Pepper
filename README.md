@@ -69,8 +69,9 @@ Each seven-second take goes to OpenAI for transcription once per selected mic. A
 | `bridge` | Run Pepper animations through NAOqi |
 | `tablet-server` | Serve Pepper’s tablet UI |
 
-The worker uses `gpt-live-1.1`, the `marin` voice, and `gpt-5.6-luna`
-for gesture selection. The corresponding settings are `GPT_LIVE_MODEL`,
+The worker uses `gpt-live-1.1`, the `marin` voice, and `gpt-5.6-sol`
+with reasoning disabled for gesture selection. Other backend model overrides use
+their default reasoning setting. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)
 

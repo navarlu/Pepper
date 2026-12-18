@@ -18,7 +18,10 @@ The four-gesture baseline is preserved at Git revision
 Both tablet modes now share a voice prompt, a lookup tool, and the same 16 silent clips.
 Mode A shows the backend their names. Mode B also shows the generated short captions
 from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
-what Pepper knows about her lab in both modes. The voice model can cue the backend during a visitor’s turn or when a point in Pepper’s reply would benefit from movement. The backend can choose a gesture or stay still. Delegation and playback have latency, so the timing is approximate.
+what Pepper knows about her lab in both modes.
+Both modes share the same examples connecting meaning to gestures. GPT-Live is prompted to delegate as Pepper starts a thought and continue speaking during the tool call. A self-introduction cues `Me_1`, a greeting cues `Hey_1`, and good news cues `Enthusiastic_1`. The backend skips repeated cues and routine facts. Delegation is probabilistic and playback has latency, so movements may be missed or late.
+
+The default backend is [GPT-5.6 Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol) with reasoning effort set to `none`. Other `GPT_LIVE_BACKEND_MODEL` values use the model default. [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) rejects `none`.
 
 The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
 
@@ -28,6 +31,9 @@ The read-only history tool reports counts and the five latest matching attempts 
 
 | Visitor says | Expected behavior |
 |---|---|
+| “Kdo jsi a co tady děláš?” | Pepper introduces herself and can gesture toward her chest with `Me_1`. |
+| “Dneska jsem úspěšně udělal státnice!” | Pepper can celebrate with `Enthusiastic_1` while congratulating the visitor. |
+| “Prosím, zůstaň v klidu. Kdo jsi?” | Pepper introduces herself without a gesture. |
 | “Ahoj!” | Pepper greets the visitor and can wave while speaking. |
 | “Zamával jsi mi?” after the wave completes | Pepper can say “Ano, zamával jsem ti pravou rukou.” The question produces no second wave. |
 | “Did you wave?” in a fresh conversation | Pepper answers from the session history without replaying the wave. |
