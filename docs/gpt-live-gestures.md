@@ -15,15 +15,27 @@ The four-gesture baseline is preserved at Git revision
 `gpt-live-four-gesture-baseline`). To inspect its exact prompts and tools, run
 `git show gpt-live-four-gesture-baseline:voice-agent/src/agent_gpt_live.py`.
 
-All three tablet modes share a base voice prompt, a lookup tool, and the same 16 silent clips.
-Mode A shows the backend their names. Modes B and C also show the generated short captions
-from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
-what Pepper knows about her lab in all three modes.
-All modes share the same examples connecting meaning to gestures. GPT-Live is prompted to delegate as Pepper starts a thought and continue speaking during the tool call. A self-introduction cues `Me_1`, a greeting cues `Hey_1`, and good news cues `Enthusiastic_1`. The backend skips repeated cues and routine facts. Delegation is probabilistic and playback has latency, so movements may be missed or late.
+All modes share the same 16 clips and staff directory. Edit `PEPPER_FACTS`
+in the GPT-Live worker to change the lab description. A and B keep the
+original dialogue prompt. A supplies clip names and B adds physical captions.
+
+Mode C uses [separate prompts](../voice-agent/src/mode_c_prompts.py) for
+conversation and tool selection. The voice model initiates expressive moments
+while speaking. The backend gets the social purpose, duration and physical
+description of each clip. A greeting plus introduction needs only one gesture.
+An ability question such as “Umíš mávat?” can be answered without moving.
+An explicit “Zamávej mi” requests a wave. Stillness requests are prompt guidance,
+not an emergency stop. A clip already underway may finish.
+
+Compare against the previous Mode C prompts at revision `4a51996`. The
+`gesture_policy` trace marks the new version. Compare `delegation`, `tool_start`,
+`model_voice_onset` and `gesture_result` around an expressive turn. These
+timestamps measure software activity. They do not measure visible motion onset.
+For a missed gesture, first check whether GPT-Live delegated at all.
 
 The default backend is [GPT-5.6 Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol) with reasoning effort set to `none`. Other `GPT_LIVE_BACKEND_MODEL` values use the model default. [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) rejects `none`.
 
-The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
+The movement tool immediately records a pending request. In C, GPT-Live also receives a private pending update with the typical clip duration. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
 
 The read-only history tool reports counts and the five latest matching attempts in the current conversation. A question about a past wave can use the latest private update or query this history. A new conversation starts empty.
 
