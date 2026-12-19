@@ -15,11 +15,11 @@ The four-gesture baseline is preserved at Git revision
 `gpt-live-four-gesture-baseline`). To inspect its exact prompts and tools, run
 `git show gpt-live-four-gesture-baseline:voice-agent/src/agent_gpt_live.py`.
 
-Both tablet modes now share a voice prompt, a lookup tool, and the same 16 silent clips.
-Mode A shows the backend their names. Mode B also shows the generated short captions
+All three tablet modes share a voice prompt, a lookup tool, and the same 16 silent clips.
+Mode A shows the backend their names. Modes B and C also show the generated short captions
 from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
-what Pepper knows about her lab in both modes.
-Both modes share the same examples connecting meaning to gestures. GPT-Live is prompted to delegate as Pepper starts a thought and continue speaking during the tool call. A self-introduction cues `Me_1`, a greeting cues `Hey_1`, and good news cues `Enthusiastic_1`. The backend skips repeated cues and routine facts. Delegation is probabilistic and playback has latency, so movements may be missed or late.
+what Pepper knows about her lab in all three modes.
+All modes share the same examples connecting meaning to gestures. GPT-Live is prompted to delegate as Pepper starts a thought and continue speaking during the tool call. A self-introduction cues `Me_1`, a greeting cues `Hey_1`, and good news cues `Enthusiastic_1`. The backend skips repeated cues and routine facts. Delegation is probabilistic and playback has latency, so movements may be missed or late.
 
 The default backend is [GPT-5.6 Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol) with reasoning effort set to `none`. Other `GPT_LIVE_BACKEND_MODEL` values use the model default. [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) rejects `none`.
 

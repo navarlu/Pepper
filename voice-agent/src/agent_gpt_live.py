@@ -75,7 +75,7 @@ GESTURES = {name: CATALOG[name] for name in get_args(Gesture)}
 
 def backend_instructions(mode: str) -> str:
     menu = [
-        f"{name} — {clip['caption']}" if mode == 'B' else name
+        f"{name} — {clip['caption']}" if mode in ('B', 'C') else name
         for name, clip in GESTURES.items()
     ]
     return BACKEND_INSTRUCTIONS + '\n\nAvailable movements\n' + '\n'.join(menu)

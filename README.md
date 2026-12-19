@@ -1,15 +1,16 @@
 # Pepper GPT Live receptionist
 
-Speak into the USB microphone attached to the Raspberry Pi. GPT Live 1.1 hears
+Use the Pi’s USB microphone in Modes A and B or Pepper’s internal microphones in Mode C. GPT Live 1.1 hears
 the visitor through LiveKit and streams its reply to Pepper’s speakers. Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. During conversation
 she delegates body movement to a Responses backend, which can also look up a
 FEL staff member’s work phone, email or office through the university directory.
 
 ## Use Pepper’s CTU menu
 
-Tap **LLM** on either CTU home page, then choose **Mode A** or **Mode B**.
-Both offer the backend the same 16 silent movements. Mode A lists clip names.
-Mode B adds each clip’s generated caption. Standalone sessions use Mode A. The worker receives
+Tap **LLM** on either CTU home page, then choose **Mode A**, **Mode B** or **Mode C**.
+All three offer the backend the same 16 silent movements. Mode A lists clip names.
+Modes B and C add each clip’s generated caption and share the same tools. Only
+the microphone input differs. Standalone sessions use Mode A. The worker receives
 the choice in `PEPPER_LLM_SESSION` (mode and unique session ID). The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
@@ -21,6 +22,23 @@ It starts microphone and voice services after a mode is chosen. To inspect the
 controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
+
+### Mode C microphone experiment
+
+Select **Mode C** and wait for the blue circle to pulse before speaking.
+The Pi captures Pepper’s four synchronized 24 kHz channels over SSH, estimates
+background noise separately on each, and crossfades toward the channel with
+the strongest speech-band contrast. It starts on front-right, applies spectral
+noise reduction and bounded gain, and publishes one 16 kHz LiveKit track.
+The agent’s audio track supplies the echo cancellation reference. Mode C never
+opens the USB microphone. A stalled stream triggers reconnection.
+
+The controller adds `docker/docker-compose.pepper-mic.yml` only for C.
+It needs the Pi user’s existing `~/.ssh/pepper` key and a verified entry for
+`PEPPER_SSH_HOST` in `~/.ssh/known_hosts`. Both files are mounted read-only.
+Check `docker compose --env-file .env -f docker/docker-compose.yml logs -f user-client`
+for the selected channel, gain, frame count and echo cancellation status.
+The picker reports Pepper ready only after the current session publishes audio.
 
 ## Run on the Pi
 
