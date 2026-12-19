@@ -32,6 +32,21 @@ def _bridge_base() -> str:
     return base
 
 
+def camera_snapshot() -> bytes:
+    """Fetch one top-camera JPEG without changing head tracking."""
+    request = Request(
+        f"{_bridge_base()}/camera/snapshot",
+        data=b'{"pause_awareness":false}',
+        headers={"Content-Type": "application/json"},
+    )
+    with urlopen(request, timeout=7) as response:
+        jpeg = response.read()
+        if (response.status != 200 or response.headers.get_content_type() != "image/jpeg"
+                or not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9")):
+            raise ValueError("Invalid camera JPEG")
+        return jpeg
+
+
 def post_animation(
     animation_name: str, *, sound_off: bool = False, wait_seconds: float | None = None,
 ) -> tuple[int, str]:

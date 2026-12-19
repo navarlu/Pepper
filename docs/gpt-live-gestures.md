@@ -15,7 +15,7 @@ The four-gesture baseline is preserved at Git revision
 `gpt-live-four-gesture-baseline`). To inspect its exact prompts and tools, run
 `git show gpt-live-four-gesture-baseline:voice-agent/src/agent_gpt_live.py`.
 
-All three tablet modes share a voice prompt, a lookup tool, and the same 16 silent clips.
+All three tablet modes share a base voice prompt, a lookup tool, and the same 16 silent clips.
 Mode A shows the backend their names. Modes B and C also show the generated short captions
 from the animation catalog. Edit `PEPPER_FACTS` in the GPT-Live worker to change
 what Pepper knows about her lab in all three modes.
@@ -26,6 +26,24 @@ The default backend is [GPT-5.6 Sol](https://developers.openai.com/api/docs/mode
 The backend’s movement tool immediately records a pending request. A background task waits for the robot bridge’s completion receipt and sends the outcome to GPT-Live as private context. A completed movement means the NAOqi playback call finished successfully. Pepper has no independent visual check of the motion. If the bridge times out or returns an older response without a completion receipt, the outcome stays unconfirmed. Update both the bridge and the voice worker together. [NAOqi animation API](https://doc.aldebaran.com/2-5/naoqi/motion/alanimationplayer-api.html)
 
 The read-only history tool reports counts and the five latest matching attempts in the current conversation. A question about a past wave can use the latest private update or query this history. A new conversation starts empty.
+
+## Mode C camera
+
+Hold an object in front of Pepper’s top camera and ask “Co držím v ruce?”
+Keep it in view for a few seconds. Swap objects and ask “A co teď?” to check
+that Pepper requests a fresh frame. Modes A and B have no camera tool.
+
+For visual questions or when a visitor shows Pepper something, the backend can
+call `look_at_scene(question)`. The worker posts to `/camera/snapshot` without
+pausing head tracking. It sends one JPEG and the question to OpenAI in a separate
+Responses request using `GPT_LIVE_BACKEND_MODEL` with `store=False`. Use a model
+that accepts images. The worker keeps the JPEG in memory only. The timestamped
+description returns through the backend to GPT-Live. Session logs can include the
+question, description and spoken answer. There is no startup or periodic capture.
+
+Check `scene_requested`, `scene_captured`, and `scene_ready` in the session trace.
+`scene_failed` reports the stage and error type. The tool has a 12-second overall
+timeout and tells Pepper to acknowledge missing evidence if the check fails.
 
 ## Check on Pepper
 

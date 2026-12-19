@@ -9,8 +9,9 @@ FEL staff member’s work phone, email or office through the university director
 
 Tap **LLM** on either CTU home page, then choose **Mode A**, **Mode B** or **Mode C**.
 All three offer the backend the same 16 silent movements. Mode A lists clip names.
-Modes B and C add each clip’s generated caption and share the same tools. Only
-the microphone input differs. Standalone sessions use Mode A. The worker receives
+Modes B and C add each clip’s generated caption. Mode C also offers
+[on-demand camera vision](docs/gpt-live-gestures.md#mode-c-camera).
+Standalone sessions use Mode A. The worker receives
 the choice in `PEPPER_LLM_SESSION` (mode and unique session ID). The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
