@@ -1,0 +1,15 @@
+# The tablet controller adds this file only for Mode C.
+services:
+  audio-bridge:
+    environment:
+      # Absorb brief playback jitter while the return mic stream shares Wi-Fi.
+      PEPPER_PAPLAY_LATENCY_MS: ${PEPPER_PAPLAY_LATENCY_MS:-60}
+  user-client:
+    volumes:
+      - ${HOME}/.ssh/known_hosts:/etc/ssh/ssh_known_hosts:ro
+      - ${HOME}/.ssh/pepper:/run/secrets/pepper:ro
+    environment:
+      PEPPER_SSH_HOST: ${PEPPER_SSH_HOST:-10.42.0.205}
+      PEPPER_SSH_USER: ${PEPPER_SSH_USER:-nao}
+      USER_MIC_SAMPLE_RATE: "16000"
+      USER_MIC_CHANNELS: "1"

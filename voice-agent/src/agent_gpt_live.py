@@ -13,6 +13,8 @@ from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, fu
 from livekit.plugins import openai
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=False)
+from conversation_events import observe, observe_duplex
+from session_trace import trace
 from bridge_client import post_animation  # noqa: E402 (reads bridge URL at import)
 from tools.realtime.lookup_person import lookup_person  # noqa: E402
 
@@ -120,6 +122,7 @@ class Pepper(Agent):
         return pending
 
     async def _finish_gesture(self, gesture: Gesture, index: int, duration: float) -> None:
+        started = time.monotonic()
         outcome = 'completion unconfirmed'
         try:
             status, body = await asyncio.to_thread(post_animation, gesture, wait_seconds=duration)
@@ -136,6 +139,8 @@ class Pepper(Agent):
             logger.warning('gesture=%s bridge error: %s', gesture, exc)
         if outcome == 'completion unconfirmed':
             self._busy_until = time.monotonic() + duration
+        trace('gesture_result', gesture=gesture, outcome=outcome,
+              duration_ms=round((time.monotonic() - started) * 1000))
         fact = f'{gesture}: {outcome}.'
         self._history[index] = (gesture, fact)
         logger.info('gesture=%s outcome=%s', gesture, outcome)
@@ -166,6 +171,9 @@ async def entrypoint(ctx: JobContext) -> None:
         },
     ))
 
+    observe(session)
+    trace('agent_start', model=model, backend=backend, voice=voice, mode=mode, room=ctx.room.name)
+
     @session.on('agent_state_changed')
     def on_state(event):
         if event.old_state == 'speaking' and event.new_state != 'speaking':
@@ -178,11 +186,14 @@ async def entrypoint(ctx: JobContext) -> None:
     session.on("close", lambda *_: closed.set())
     logger.info("Gesture mode=%s session=%s clips=%d", mode, selected_session or "standalone", len(GESTURES))
     await ctx.connect()
+    pepper = Pepper(model)
     await session.start(
-        agent=Pepper(model),
+        agent=pepper,
         room=ctx.room,
         room_options=room_io.RoomOptions(participant_identity=identity, close_on_disconnect=True),
     )
+
+    observe_duplex(pepper.duplex_session)
 
     if selected_session:
         await ctx.wait_for_participant(identity=identity)
@@ -191,6 +202,7 @@ async def entrypoint(ctx: JobContext) -> None:
         while not closed.is_set():
             if session.agent_state in ("listening", "thinking", "speaking"):
                 if first_ready:
+                    trace("agent_ready")
                     ready_file.write_text(selected_session)
                     first_ready = False
                 else:

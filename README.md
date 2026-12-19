@@ -26,7 +26,7 @@ The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/
 ### Mode C microphone experiment
 
 Select **Mode C** and wait for the blue circle to pulse before speaking.
-The Pi captures Pepper’s four synchronized 24 kHz channels over SSH, estimates
+The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH, estimates
 background noise separately on each, and crossfades toward the channel with
 the strongest speech-band contrast. It starts on front-right, applies spectral
 noise reduction and bounded gain, and publishes one 16 kHz LiveKit track.
@@ -39,6 +39,41 @@ It needs the Pi user’s existing `~/.ssh/pepper` key and a verified entry for
 Check `docker compose --env-file .env -f docker/docker-compose.yml logs -f user-client`
 for the selected channel, gain, frame count and echo cancellation status.
 The picker reports Pepper ready only after the current session publishes audio.
+
+Mode C limits the LiveKit source queue to 120 ms and buffers up to twelve
+20 ms blocks before it. If the Pi falls behind, the oldest pending blocks
+are dropped to keep speech current. The speaker bridge opens SSH during
+startup. Mode C requests a 60 ms playback buffer by default to absorb jitter.
+
+### Inspect a conversation
+
+The Pi writes each tablet session to `services/data/conversations/<session>.jsonl`.
+These private, Git-ignored files contain recognized speech from both sides,
+tool arguments and results (up to 1,500 characters), and timing data. They
+can contain names and contact details. No audio is saved by this logger.
+Files remain on the Pi until removed. Standalone sessions log to Docker.
+
+From the repository root, follow the newest tablet session after selecting a mode.
+
+```bash
+latest=$(ls -t services/data/conversations/*.jsonl | head -1)
+tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
+```
+
+- `ts_ms` is Pi wall time in milliseconds. Use `controller_start` and `agent_ready`
+  to separate startup from response timing. Final transcripts can arrive out of order.
+- `model_voice_onset.model_speech_gap_ms` measures the gap between the last
+  observed user word and the next assistant speech on GPT Live’s timeline.
+  It can be negative for overlap or absent when timing is unavailable.
+- `speaker_voice_onset` marks the first voiced frame after a pause at the
+  Pi’s SSH pipe. `bridge_ms` covers the local frame handoff. Neither event
+  measures acoustic playback at the robot. Look for `speaker_frame_gap`
+  and `speaker_write_stall` when investigating stutter.
+- `mic_gap` marks intervals over 150 ms between incoming Mode C blocks.
+  Compare `mic_capture` processing times with `mic_queue` depth, publish wait
+  and cumulative dropped blocks. The SDK queue estimate can include a frame
+  in flight. `tool_start` and `tool_end` share a call ID. `gesture_result`
+  reports the separate physical movement outcome.
 
 ## Run on the Pi
 

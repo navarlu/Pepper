@@ -6,7 +6,7 @@
     var hotspotName = "lucas-wifi";
     function el(id) { return document.getElementById(id); }
     function controls() {
-        el("modeA").disabled = el("modeB").disabled = !memory || busy;
+        el("modeA").disabled = el("modeB").disabled = el("modeC").disabled = !memory || busy;
         el("end").disabled = !memory || busy;
     }
     function failed() {
@@ -36,6 +36,7 @@
     }
     el("modeA").onclick = function () { select("A"); };
     el("modeB").onclick = function () { select("B"); };
+    el("modeC").onclick = function () { select("C"); };
     el("end").onclick = function () { select(""); };
     el("home").onclick = function () {
         if (session) { session.service("ALAutonomousLife").then(function (life) {
@@ -62,10 +63,11 @@
                       unavailable: "Unavailable", unknown: "Awaiting Pi"};
         indicator("speech", labels[state], state === "running" ? "good" :
                   state === "partial" || state === "unavailable" ? "warning" : "");
+        var internal = request.charAt(0) === "C";
         if (freshUntil <= Date.now() || typeof missingMic !== "boolean") {
             indicator("mic", "Awaiting Pi", "");
         } else {
-            indicator("mic", missingMic ? "Missing" : "Detected", missingMic ? "warning" : "good");
+            indicator("mic", internal ? (missingMic ? "Connecting" : "Pepper") : (missingMic ? "Missing" : "USB"), missingMic ? "warning" : "good");
         }
         if (!request) { return; }
         var live = state === "running" && !missingMic && ready === request;
@@ -73,7 +75,7 @@
         var message = "Starting…";
         if (state === "unknown") { message = "Waiting for the Pi controller…"; }
         else if (state === "unavailable") { message = "Cannot reach Docker on the Pi."; }
-        else if (missingMic) { message = "Connect the USB microphone receiver to the Pi."; }
+        else if (missingMic) { message = internal ? "Waiting for Pepper microphones…" : "Connect the USB microphone receiver to the Pi."; }
         else if (live) { message = "Conversation active"; }
         el("status").textContent = message;
     }

@@ -1,7 +1,6 @@
-"""User Client — publishes the RPi microphone into the LiveKit room.
+"""User Client — publishes the selected microphone into the LiveKit room.
 
-Runs on the host (needs ALSA access), connects as identity `user`,
-and publishes a single microphone track captured via `sounddevice`.
+Publishes one track as `user` from local USB audio or Pepper’s internal array.
 Also listens on the `pepper.state` LiveKit data topic for soft
 mute/unmute commands from the orchestrator; muted frames are zeroed
 rather than disconnecting, so the user's room presence stays stable
@@ -38,6 +37,7 @@ from config import (
     USER_MIC_RMS_THRESHOLD,
     USER_MIC_SAMPLE_RATE,
 )
+from session_trace import trace
 from session import SessionWatcher, is_agent_participant
 
 ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
@@ -86,6 +86,8 @@ class UserAudioClient:
 
     def __init__(self) -> None:
         _load_root_env()
+        self.session_id = os.getenv("PEPPER_LLM_SESSION", "")
+        self.internal = self.session_id.startswith("C-")
         self._token_watcher = SessionWatcher("user")
         self.source: rtc.AudioSource | None = None
         self.room: rtc.Room | None = None
@@ -105,7 +107,7 @@ class UserAudioClient:
         # recreate the APM on reconnect.
         self._apm = AudioProcessingModule(
             echo_cancellation=True,
-            noise_suppression=True,
+            noise_suppression=not self.internal,  # Mode C already filters each mic.
             high_pass_filter=True,
             # DJI MIC MINI does its own AGC; enabling another stage
             # here would cause pumping under loud speech.
@@ -302,9 +304,11 @@ class UserAudioClient:
         self.source = rtc.AudioSource(
             APM_SAMPLE_RATE,
             USER_MIC_CHANNELS,
-            queue_size_ms=1500,
+            # A burst after a Wi-Fi stall must not become seconds of turn latency.
+            queue_size_ms=120 if self.internal else 1500,
         )
-        self.audio_queue = asyncio.Queue(maxsize=32)
+        self.audio_queue = asyncio.Queue(maxsize=12 if self.internal else 32)
+        self._dropped_blocks = 0
         self.room = None
         self._last_activity_post_monotonic = 0.0
         self._frames_sent = 0
@@ -320,7 +324,7 @@ class UserAudioClient:
         self._reference_present = asyncio.Event()
         self._reference_task = None
         self._reference_track_sid = None
-        self._resampler = rtc.AudioResampler(
+        self._resampler = None if USER_MIC_SAMPLE_RATE == APM_SAMPLE_RATE else rtc.AudioResampler(
             USER_MIC_SAMPLE_RATE,
             APM_SAMPLE_RATE,
             num_channels=USER_MIC_CHANNELS,
@@ -422,11 +426,14 @@ class UserAudioClient:
                 user_client config ever does, it still works.)
              c. Publish the frame to the LiveKit source.
         """
+        max_wait = max_queue = 0.
+        max_pending = 0
         while True:
-            if self.audio_queue is None or self.source is None or self._resampler is None:
+            if self.audio_queue is None or self.source is None:
                 await asyncio.sleep(0.1)
                 continue
             frame_bytes, samples_per_channel, rms = await self.audio_queue.get()
+            max_pending = max(max_pending, self.audio_queue.qsize())
             now = time.monotonic()
             if now - self._last_level_post_monotonic >= 0.25:
                 self._last_level_post_monotonic = now
@@ -438,17 +445,16 @@ class UserAudioClient:
             sent_sq_sum = 0.0
             sent_samples = 0
 
-            # 1. Resample 48 k → 16 k. Resampler takes int16 bytes via
-            #    bytearray; returns AudioFrame list at the output rate.
-            try:
-                output_frames = self._resampler.push(bytearray(frame_bytes))
-            except Exception as exc:
-                print(f"[user_client] resampler push failed: {exc!r}")
-                continue
-
-            # 2. Append output bytes to the carry buffer.
-            for af in output_frames:
-                self._aec_carry.extend(bytes(af.data))
+            # Mode C already captures at the AEC rate. USB normally needs resampling.
+            if self._resampler is None:
+                self._aec_carry.extend(frame_bytes)
+            else:
+                try:
+                    for af in self._resampler.push(bytearray(frame_bytes)):
+                        self._aec_carry.extend(bytes(af.data))
+                except Exception as exc:
+                    print(f"[user_client] resampler push failed: {exc!r}")
+                    continue
 
             # 3. Slice into exact 10 ms chunks and publish.
             offset = 0
@@ -489,13 +495,24 @@ class UserAudioClient:
                 sent_samples += sent.size
 
                 try:
+                    before = time.monotonic()
                     await self.source.capture_frame(af)
+                    max_wait = max(max_wait, (time.monotonic() - before) * 1000)
+                    max_queue = max(max_queue, self.source.queued_duration * 1000)
                 except Exception as exc:
                     print(f"[user_client] capture_frame err={exc!r}")
                     continue
 
                 self._frames_sent += 1
+                if self.internal and self._frames_sent % 100 == 1:
+                    heartbeat = ROOT_ENV_PATH.parent / "services/data/pepper-mic-ready"
+                    try:
+                        heartbeat.with_suffix(".tmp").write_text(self.session_id)
+                        heartbeat.with_suffix(".tmp").replace(heartbeat)
+                    except OSError as exc:
+                        print(f"[user_client] microphone heartbeat failed: {exc}")
                 if self._frames_sent == 1:
+                    trace("mic_published", source="pepper" if self.internal else "usb", rate=APM_SAMPLE_RATE)
                     print(
                         f"[user_client] first audio frame sent "
                         f"rate={APM_SAMPLE_RATE} samples={APM_SAMPLES_PER_FRAME} "
@@ -523,6 +540,12 @@ class UserAudioClient:
             self._peak_rms = max(self._peak_rms, rms)
             if now - self._last_audio_log_monotonic >= 5.0 and self._frames_sent > 0:
                 queued_ms = self.source.queued_duration * 1000.0
+                trace("mic_queue", frames=self._frames_sent, queue_ms=round(queued_ms, 1),
+                      max_queue_ms=round(max_queue, 1), max_publish_wait_ms=round(max_wait, 1),
+                      max_pending_blocks=max_pending, dropped_blocks_total=self._dropped_blocks,
+                      aec=ref_on, peak_rms=round(self._peak_rms, 4))
+                max_wait = max_queue = 0.
+                max_pending = 0
                 print(
                     f"[user_client] audio heartbeat frames={self._frames_sent} "
                     f"queue_ms={queued_ms:.1f} last_rms={rms:.4f} "
@@ -689,9 +712,9 @@ class UserAudioClient:
                 self._request_reconnect("room not connected")
 
     async def _run_once(self) -> None:
-        sd = self._resolve_sounddevice()
-        self._log_devices(sd)
-        if self.test_mode != "connect-only":
+        if not self.internal and self.test_mode != "connect-only":
+            sd = self._resolve_sounddevice()
+            self._log_devices(sd)
             try:
                 sd.check_input_settings(device=USER_MIC_DEVICE, channels=USER_MIC_CHANNELS,
                                         samplerate=USER_MIC_SAMPLE_RATE, dtype="float32")
@@ -723,6 +746,7 @@ class UserAudioClient:
                 if self.audio_queue.full():
                     try:
                         self.audio_queue.get_nowait()
+                        self._dropped_blocks += 1
                     except asyncio.QueueEmpty:
                         pass
                 try:
@@ -730,23 +754,11 @@ class UserAudioClient:
                 except asyncio.QueueFull:
                     pass
 
-            loop.call_soon_threadsafe(_push)
+            if self.internal:
+                _push()  # Pepper capture already runs on this event loop.
+            else:
+                loop.call_soon_threadsafe(_push)
 
-        stream = sd.InputStream(
-            samplerate=USER_MIC_SAMPLE_RATE,
-            blocksize=USER_MIC_BLOCKSIZE,
-            device=USER_MIC_DEVICE,
-            channels=USER_MIC_CHANNELS,
-            dtype="float32",
-            callback=_callback,
-        )
-        print("[user_client] sounddevice.InputStream created successfully")
-
-        print(
-            f"[user_client] starting microphone device={USER_MIC_DEVICE!r} "
-            f"rate={USER_MIC_SAMPLE_RATE} blocksize={USER_MIC_BLOCKSIZE} "
-            f"threshold={USER_MIC_RMS_THRESHOLD} test_mode={self.test_mode}"
-        )
         try:
             if self.test_mode == "connect-only":
                 print("[user_client] connect-only mode active; keeping room open without microphone")
@@ -758,8 +770,18 @@ class UserAudioClient:
                     )
                     await asyncio.sleep(1)
                 return
-            print("[user_client] entering microphone stream context")
-            with stream:
+            if self.internal:
+                import pepper_mic
+
+                if USER_MIC_SAMPLE_RATE != pepper_mic.RATE or USER_MIC_CHANNELS != 1:
+                    raise RuntimeError("Mode C requires the Pepper microphone Compose override")
+                await pepper_mic.capture(_callback, self._reconnect_requested)
+                return
+            print(f"[user_client] starting microphone device={USER_MIC_DEVICE!r} "
+                  f"rate={USER_MIC_SAMPLE_RATE} blocksize={USER_MIC_BLOCKSIZE}")
+            with sd.InputStream(samplerate=USER_MIC_SAMPLE_RATE, blocksize=USER_MIC_BLOCKSIZE,
+                                device=USER_MIC_DEVICE, channels=USER_MIC_CHANNELS,
+                                dtype="float32", callback=_callback):
                 print("[user_client] microphone stream active")
                 while not self._reconnect_requested.is_set():
                     await asyncio.sleep(1)

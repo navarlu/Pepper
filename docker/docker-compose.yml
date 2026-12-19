@@ -45,6 +45,7 @@ services:
     volumes:
       - ..:/workspace
     environment:
+      PYTHONPATH: /workspace/services/src
       LIVEKIT_URL: ws://127.0.0.1:7880
       AGENT_NAME: ${AGENT_NAME:-pepper-agent}
       PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
@@ -105,6 +106,7 @@ services:
     volumes:
       - ..:/workspace
     environment:
+      PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
       LIVEKIT_URL: ws://127.0.0.1:7880
       LIVEKIT_SESSION_FILE: /workspace/services/data/token-latest.json
       PEPPER_SSH_HOST: ${PEPPER_SSH_HOST:-10.42.0.205}
@@ -126,6 +128,7 @@ services:
       - ..:/workspace
       - /dev/snd:/dev/snd
     environment:
+      PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
       LIVEKIT_URL: ws://127.0.0.1:7880
       LIVEKIT_SESSION_FILE: /workspace/services/data/token-latest.json
       USER_MIC_DEVICE: ${USER_MIC_DEVICE-DJI}

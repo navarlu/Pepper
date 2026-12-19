@@ -55,6 +55,7 @@ from config import (
     SILENCE_GATE_TRACE,
     TOKEN_POLL_INTERVAL,
 )
+from session_trace import trace
 from session import SessionWatcher, is_agent_participant, post_debug_event
 
 PAPLAY_RESPAWN_BACKOFF_SEC = 2.0
@@ -91,8 +92,8 @@ class AudioBridge:
     """Joins LiveKit as the `listener`, forwards the agent's audio
     straight into Pepper's PulseAudio via ssh+paplay.
 
-    The single long-lived paplay subprocess is opened lazily on the
-    first audio frame and respawned if it dies. Silence between
+    The long-lived paplay subprocess starts when the bridge joins the
+    room and respawns if it dies. Silence between
     utterances does NOT close the pipe — paplay just waits on stdin.
     The pipe is only torn down on barge-in / stream-end / shutdown.
     """
@@ -176,6 +177,7 @@ class AudioBridge:
             return False
 
         self._paplay_proc = proc
+        trace("speaker_pipe_started", pid=proc.pid, paplay_buffer_ms=PEPPER_PAPLAY_LATENCY_MS)
         self._paplay_warn_logged = False
         print(
             f"[audio-bridge] paplay spawned pid={proc.pid} "
@@ -236,10 +238,17 @@ class AudioBridge:
         if proc is None or proc.stdin is None:
             return False
         try:
-            proc.stdin.write(pcm)
-            proc.stdin.flush()
+            # The SSH pipe is unbuffered. Backpressure must not block room events.
+            started = time.monotonic()
+            written = await asyncio.to_thread(proc.stdin.write, pcm)
+            if written != len(pcm):
+                raise BrokenPipeError(f"short write {written}/{len(pcm)}")
             now = time.monotonic()
+            if now - started > .04:
+                trace("speaker_write_stall", duration_ms=round((now - started) * 1000))
             self._last_write_ts = now
+            if self._paplay_proc is not proc:
+                return False
             # Only fire `speaker_first_sound` if (a) this is the first
             # byte since the last drain, AND (b) we're past the
             # post-drain cooldown window. The cooldown rejects
@@ -254,11 +263,13 @@ class AudioBridge:
                 self._first_sound_ts = now
                 asyncio.create_task(self._publish_speaker_first_sound(len(pcm)))
             return True
-        except (BrokenPipeError, OSError) as exc:
+        except (BrokenPipeError, OSError, ValueError) as exc:
+            trace("speaker_write_failed", error=type(exc).__name__)
             print(f"[audio-bridge] paplay pipe broken: {exc!r} — will respawn")
             with contextlib.suppress(Exception):
                 proc.kill()
-            self._paplay_proc = None
+            if self._paplay_proc is proc:
+                self._paplay_proc = None
             return False
 
     async def _close_paplay(self, reason: str) -> None:
@@ -469,6 +480,9 @@ class AudioBridge:
                 silence_dropped = 0
                 voiced_forwarded = 0
                 trace_frame_idx = 0
+                last_frame = last_voice = None
+                trace("speaker_subscribed", track=stream_key, rate=PEPPER_STREAM_RATE,
+                      paplay_buffer_ms=PEPPER_PAPLAY_LATENCY_MS)
                 hangover_sec = max(0.0, SILENCE_GATE_HANGOVER_MS / 1000.0)
                 try:
                     await self._cancel_existing_streams(reason="new_agent_stream", keep_key=stream_key)
@@ -479,8 +493,17 @@ class AudioBridge:
                             continue
 
                         # Silence-gate (cheap RMS on raw 16-bit mono).
+                        received = time.monotonic()
+                        rms = audioop.rms(raw, 2)
+                        if last_frame is not None and received - last_frame > .06:
+                            trace("speaker_frame_gap", interval_ms=round((received - last_frame) * 1000),
+                                  previous_gate_open=gate_open)
+                        last_frame = received
+                        voiced = rms >= max(20, SILENCE_GATE_RMS)
+                        onset = voiced and (last_voice is None or received - last_voice > .5)
+                        if voiced:
+                            last_voice = received
                         if gate_enabled:
-                            rms = audioop.rms(raw, 2)
                             if SILENCE_GATE_TRACE:
                                 trace_frame_idx += 1
                                 if trace_frame_idx % 5 == 0:
@@ -532,6 +555,9 @@ class AudioBridge:
                             )
 
                         ok = await self._write_paplay(mono)
+                        if onset:
+                            trace("speaker_voice_onset", track=stream_key, rms=rms, write_ok=ok,
+                                  bridge_ms=round((time.monotonic() - received) * 1000, 1))
                         if not ok and frame_count <= 1:
                             print(
                                 f"[audio-bridge] dropping audio — paplay unavailable "
@@ -613,10 +639,8 @@ class AudioBridge:
         )
 
         try:
-            # Idle loop. paplay is spawned lazily on first audio frame
-            # and managed inside `_write_paplay` / `_flush_audio`; the
-            # only thing we do here is keep the event loop alive and
-            # let token rotations fire.
+            # Pay the SSH handshake cost while the worker is starting.
+            await self._ensure_paplay()
             while True:
                 await asyncio.sleep(PAPLAY_RESPAWN_BACKOFF_SEC)
         finally:

@@ -25,6 +25,8 @@ FOCUS = "fel-receptionist/behavior_1"
 CONVERSATION_WORKERS = ("agent", "user-client", "audio-bridge")
 SERVICES = ("dispatcher", "tablet-server") + CONVERSATION_WORKERS
 READY_FILE = PROJECT / "services/data/llm-agent-ready"
+MIC_READY = PROJECT / "services/data/pepper-mic-ready"
+MIC_OVERRIDE = ("-f", str(PROJECT / "docker/docker-compose.pepper-mic.yml"))
 POLL_SEC = 0.3
 RECONNECT_SEC = 1.0
 RETRY_SEC = 2.0
@@ -99,7 +101,8 @@ class ServiceController:
     @staticmethod
     def _compose(*args: str, request: str = "") -> bool:
         try:
-            subprocess.run(COMPOSE + args, cwd=PROJECT, check=True, timeout=COMPOSE_TIMEOUT_SEC,
+            override = MIC_OVERRIDE if request.startswith("C-") else ()
+            subprocess.run(COMPOSE + override + args, cwd=PROJECT, check=True, timeout=COMPOSE_TIMEOUT_SEC,
                            env={**os.environ, "PEPPER_LLM_SESSION": request})
             return True
         except (subprocess.SubprocessError, OSError) as exc:
@@ -143,6 +146,16 @@ class ServiceController:
         action = "start" if request else "stop"
         log.info("Reconcile: %s conversation services", action)
         if request:
+            try:
+                directory = PROJECT / "services/data/conversations"
+                directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+                # Create the trace as the Pi operator before root-owned containers append.
+                with open(directory / f"{request}.jsonl", "a", encoding="utf-8",
+                          opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW, 0o600)) as stream:
+                    stream.write(json.dumps({"ts_ms": time.time_ns() // 1_000_000,
+                                             "session": request, "event": "controller_start"}) + "\n")
+            except OSError as exc:
+                log.warning("Cannot prepare conversation logs: %s", exc)
             # Start all non-dispatcher services and their core dependencies
             # (even after a manual compose down), then wait for worker
             # readiness to avoid dispatching into an unregistered worker.
@@ -249,16 +262,21 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     last_focus = focus
                 last_error = None
                 request = ""
-                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[AB]-[0-9]{10,16}-[0-9]{1,6}", selected):
+                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABC]-[0-9]{10,16}-[0-9]{1,6}", selected):
                     request = selected
                 controller.select(request)
                 last_active_seen = time.monotonic() if request else None
                 if focus == FOCUS:
                     if time.monotonic() >= next_status:
                         state = speech_status()
-                        pcm = Path("/proc/asound/pcm")
                         try:
-                            missing_mic = "capture" not in pcm.read_text()
+                            if request.startswith("C-"):
+                                missing_mic = not (
+                                    time.time() - MIC_READY.stat().st_mtime < 4
+                                    and MIC_READY.read_text() == request
+                                )
+                            else:
+                                missing_mic = "capture" not in Path("/proc/asound/pcm").read_text()
                         except FileNotFoundError:
                             missing_mic = True
                         sample = json.dumps([time.monotonic_ns(), state, missing_mic])
