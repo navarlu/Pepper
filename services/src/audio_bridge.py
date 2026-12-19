@@ -3,29 +3,9 @@ Audio Bridge — subscribes to agent audio in LiveKit and streams PCM
 directly into Pepper's PulseAudio daemon via a persistent ssh+paplay
 subprocess.
 
-Bypasses NAOqi's `ALAudioDevice` queue (the ~1.3 s latency source
-identified in Phase 2 transport-probe work). Pepper-side latency is
-~25 ms inside PA + ~100 ms end-to-end (LAN + ALSA + speaker), versus
-~1300 ms via the previous TCP→bridge→sendRemoteBufferToOutput path.
-
-Non-blocking on every axis:
-  - The ssh+paplay subprocess is respawned in the background if it
-    dies (SSH disconnect, paplay crash); LiveKit streams keep running
-    and audio is silently dropped while the pipe is down.
-  - Token rotations from the orchestrator are picked up via
-    `SessionWatcher` and trigger a clean room reconnect.
-  - Multiple concurrent agent streams are coalesced so only one
-    feeds paplay at a time (old streams cancelled on new one).
-
-Flush / drain semantics are entirely internal now — there is no longer
-a separate robot-side bridge for audio:
-  - `flush`  : close paplay stdin so PA drains immediately, then
-               respawn paplay for the next utterance (used on barge-in
-               and stream-end).
-  - `drain`  : wait `PEPPER_DRAIN_TAIL_MS` after the last PCM write,
-               then publish `pepper.speech speaker_drained` over
-               LiveKit so the worker's `send_message_to_user` can
-               return at true end-of-speech.
+Mode C keeps the stream fed across pauses and sends μ-law audio. The USB
+modes use gated linear PCM. The bridge estimates drain after the last voiced
+frame. Only PulseAudio's own stream events report a playback underrun.
 """
 
 from __future__ import annotations
@@ -55,17 +35,20 @@ from config import (
     SILENCE_GATE_TRACE,
     TOKEN_POLL_INTERVAL,
 )
-from session_trace import trace
+from session_trace import SESSION, trace
 from session import SessionWatcher, is_agent_participant, post_debug_event
 
 PAPLAY_RESPAWN_BACKOFF_SEC = 2.0
 TOPIC_SPEECH = "pepper.speech"
+INTERNAL = SESSION.startswith("C-")
+FRAME_MS = 40 if INTERNAL else 10
+PRIME_MS = 120 if INTERNAL else 0
 
 
 def _build_ssh_cmd() -> list[str]:
     """Construct the ssh+paplay command list.
 
-    `paplay --raw --format=s16le` reads raw mono int16 PCM from stdin.
+    Mode C sends mono μ-law. The USB modes send linear 16-bit PCM.
     `--latency-msec=<n>` is honoured by PA on Pepper. ServerAliveInterval
     keeps the SSH session alive across long idle periods so the next
     utterance reuses the same pipe.
@@ -74,6 +57,14 @@ def _build_ssh_cmd() -> list[str]:
         f"paplay --raw --format=s16le --rate={PEPPER_STREAM_RATE} "
         f"--channels=1 --latency-msec={PEPPER_PAPLAY_LATENCY_MS}"
     )
+    if INTERNAL:
+        # Keep pauses in the stream without doubling the traffic on Pepper's Wi-Fi.
+        # Strip the verbose time counter on the robot, retaining PA events and errors.
+        paplay_remote = (
+            f"LC_ALL=C paplay --verbose --raw --format=ulaw --rate={PEPPER_STREAM_RATE} "
+            f"--channels=1 --latency-msec={PEPPER_PAPLAY_LATENCY_MS} "
+            r"2>&1 | sed -u 's/.*\r//;s/\x1b.*//;/^$/d' >&2"
+        )
     ssh_opts = [
         "-o", "StrictHostKeyChecking=no",
         "-o", "UserKnownHostsFile=/dev/null",
@@ -109,26 +100,13 @@ class AudioBridge:
         self._watch_task: asyncio.Task | None = None
         self._active_stream_keys: set[str] = set()
         self._stream_tasks: dict[str, asyncio.Task] = {}
-        # Persistent ssh+paplay subprocess. `None` until first audio
-        # frame, and between respawns.
+        # Persistent ssh+paplay subprocess, opened when the bridge joins.
         self._paplay_proc: subprocess.Popen | None = None
         self._paplay_warn_logged = False
-        # Monotonic timestamp of the last PCM byte handed to paplay.
-        # Used by the drain handler to compute when PA has actually
-        # finished playing the buffered tail.
-        self._last_write_ts: float = 0.0
-        # Monotonic timestamp of the first PCM byte of the current
-        # utterance. Reset to None on each stream-end / drain so the
-        # next utterance triggers a fresh `speaker_first_sound`
-        # publish. Used by the experiment recorder to measure
-        # `pepper_first_sound` latency end-to-end.
+        # Silent keepalive frames must never postpone a drain or signal speech.
+        self._primed = False
+        self._last_voice_ts = 0.0
         self._first_sound_ts: float | None = None
-        # Post-drain cooldown — after a drain completes, silence
-        # gate hangover frames can leak through and would otherwise
-        # spuriously fire `speaker_first_sound` immediately. Frames
-        # arriving within this window are still played (don't break
-        # tail audio) but don't reset the first-sound marker.
-        self._first_sound_suppress_until: float = 0.0
 
     # ── paplay subprocess management ────────────────────────────────
 
@@ -177,6 +155,8 @@ class AudioBridge:
             return False
 
         self._paplay_proc = proc
+        self._primed = False
+        self._last_voice_ts = 0.0
         trace("speaker_pipe_started", pid=proc.pid, paplay_buffer_ms=PEPPER_PAPLAY_LATENCY_MS)
         self._paplay_warn_logged = False
         print(
@@ -202,6 +182,13 @@ class AudioBridge:
                 text = line.decode("utf-8", errors="replace").rstrip()
                 if not text:
                     continue
+                if text.startswith("Stream underrun"):
+                    if proc is self._paplay_proc:
+                        trace("speaker_underrun", pid=proc.pid,
+                              since_voice_ms=round((time.monotonic() - self._last_voice_ts) * 1000)
+                              if self._last_voice_ts else None)
+                elif text.startswith("Stream started"):
+                    trace("speaker_playing", pid=proc.pid)
                 # SSH host-key chatter is noisy and expected on first
                 # connect; downgrade to a single info line.
                 if "Permanently added" in text or "Warning: " in text:
@@ -227,7 +214,7 @@ class AudioBridge:
                 self._paplay_proc = None
             return self._spawn_paplay()
 
-    async def _write_paplay(self, pcm: bytes) -> bool:
+    async def _write_paplay(self, pcm: bytes, *, voiced: bool) -> bool:
         """Write one chunk of mono int16 PCM to paplay. Returns False
         if the pipe died and a respawn didn't recover."""
         if not pcm:
@@ -240,26 +227,23 @@ class AudioBridge:
         try:
             # The SSH pipe is unbuffered. Backpressure must not block room events.
             started = time.monotonic()
-            written = await asyncio.to_thread(proc.stdin.write, pcm)
-            if written != len(pcm):
-                raise BrokenPipeError(f"short write {written}/{len(pcm)}")
+            wire = audioop.lin2ulaw(pcm, 2) if INTERNAL else pcm
+            # Seed the continuous stream once per SSH connection. Do not insert
+            # extra silence between replies or allow the lead to grow over time.
+            if INTERNAL and not self._primed:
+                wire = b"\xff" * (PEPPER_STREAM_RATE * PRIME_MS // 1000) + wire
+            written = await asyncio.to_thread(proc.stdin.write, wire)
+            if written != len(wire):
+                raise BrokenPipeError(f"short write {written}/{len(wire)}")
             now = time.monotonic()
             if now - started > .04:
                 trace("speaker_write_stall", duration_ms=round((now - started) * 1000))
-            self._last_write_ts = now
             if self._paplay_proc is not proc:
                 return False
-            # Only fire `speaker_first_sound` if (a) this is the first
-            # byte since the last drain, AND (b) we're past the
-            # post-drain cooldown window. The cooldown rejects
-            # silence-gate hangover frames that otherwise produce a
-            # spurious `pepper_first_sound` immediately after each
-            # `pepper_drain_ack`.
-            first_of_utterance = (
-                self._first_sound_ts is None
-                and now >= self._first_sound_suppress_until
-            )
-            if first_of_utterance:
+            self._primed = True
+            if voiced:
+                self._last_voice_ts = now
+            if voiced and self._first_sound_ts is None:
                 self._first_sound_ts = now
                 asyncio.create_task(self._publish_speaker_first_sound(len(pcm)))
             return True
@@ -304,16 +288,11 @@ class AudioBridge:
                     proc.kill()
 
     async def _flush_audio(self, reason: str) -> None:
-        """Drop everything in-flight. Closing+respawning paplay flushes
-        PA's ~30 ms buffer instantly and gives us a fresh stream for
-        the next utterance.
-
-        Cheap: ssh handshake stays warm via ControlMaster-free reuse
-        on Pepper's sshd, paplay cold-start is <100 ms in practice."""
+        """Close the current stream and let paplay drain the buffered tail."""
         await self._close_paplay(reason)
 
     async def _publish_speaker_first_sound(self, first_chunk_bytes: int) -> None:
-        """Tell the worker that PA has accepted the first PCM byte of
+        """Tell the worker that SSH has accepted the first voiced bytes of
         the current agent utterance. Published over LiveKit so the
         experiment recorder can timestamp `pepper_first_sound`."""
         if self.room is None:
@@ -353,36 +332,22 @@ class AudioBridge:
             print(f"[audio-bridge] publish speaker_drained failed: {exc!r}")
 
     async def _handle_drain_request(self) -> None:
-        """Wait for paplay's buffer to drain and signal speaker_drained.
-
-        With paplay, "drained" is just `last_write + drain_tail_ms`.
-        No round-trip to Pepper needed — we own the only buffer in
-        the chain (PA's 30 ms ring) so we know exactly when it's empty.
-        """
-        if self._paplay_proc is None or self._paplay_proc.poll() is not None:
-            # Nothing playing; ack immediately.
+        """Estimate drain from voiced audio, allowing for frames still in transit."""
+        proc = self._paplay_proc
+        if proc is None or proc.poll() is not None:
             self._first_sound_ts = None
             await self._publish_speaker_drained(reason="no_pipe")
             return
-        tail_sec = max(0.0, PEPPER_DRAIN_TAIL_MS / 1000.0)
-        # Wait at least `tail_sec` past the last byte we handed paplay.
-        while True:
-            elapsed = time.monotonic() - self._last_write_ts
-            remaining = tail_sec - elapsed
+        requested = time.monotonic()
+        tail = max(PEPPER_DRAIN_TAIL_MS, PEPPER_PAPLAY_LATENCY_MS + 50, PRIME_MS + FRAME_MS + 50) / 1000
+        while self._paplay_proc is proc:
+            remaining = max(requested, self._last_voice_ts) + tail - time.monotonic()
             if remaining <= 0:
-                break
-            await asyncio.sleep(min(remaining, 0.05))
-            if self._paplay_proc is None or self._paplay_proc.poll() is not None:
-                break
-        # End of utterance — reset the first-sound marker so the next
-        # agent utterance re-emits `speaker_first_sound`. The paplay
-        # pipe stays open (no flush) to avoid the ~100 ms cold-start
-        # cost on the next utterance. A 400 ms cooldown rejects any
-        # silence-gate hangover frames that arrive in the post-drain
-        # window — those should not re-trigger first-sound.
-        self._first_sound_ts = None
-        self._first_sound_suppress_until = time.monotonic() + 0.4
-        await self._publish_speaker_drained(reason="paplay_tail_elapsed")
+                self._first_sound_ts = None
+                trace("speaker_drain_estimate", wait_ms=round((time.monotonic() - requested) * 1000))
+                await self._publish_speaker_drained(reason="paplay_tail_elapsed")
+                return
+            await asyncio.sleep(remaining)
 
     # ── LiveKit ──
 
@@ -463,6 +428,7 @@ class AudioBridge:
                 track=track,
                 sample_rate=PEPPER_STREAM_RATE,
                 num_channels=1,
+                frame_size_ms=FRAME_MS,
             )
 
             async def stream_task():
@@ -482,7 +448,8 @@ class AudioBridge:
                 trace_frame_idx = 0
                 last_frame = last_voice = None
                 trace("speaker_subscribed", track=stream_key, rate=PEPPER_STREAM_RATE,
-                      paplay_buffer_ms=PEPPER_PAPLAY_LATENCY_MS)
+                      paplay_buffer_ms=PEPPER_PAPLAY_LATENCY_MS, encoding="ulaw" if INTERNAL else "s16le",
+                      gate_enabled=gate_enabled, frame_ms=FRAME_MS, prime_ms=PRIME_MS)
                 hangover_sec = max(0.0, SILENCE_GATE_HANGOVER_MS / 1000.0)
                 try:
                     await self._cancel_existing_streams(reason="new_agent_stream", keep_key=stream_key)
@@ -537,7 +504,7 @@ class AudioBridge:
 
                         frame_count += 1
                         voiced_forwarded += 1
-                        bytes_sent += len(mono)
+                        bytes_sent += len(mono) // 2 if INTERNAL else len(mono)
 
                         if frame_count == 1:
                             print(
@@ -554,7 +521,7 @@ class AudioBridge:
                                 f"kbps={kbps:.1f}"
                             )
 
-                        ok = await self._write_paplay(mono)
+                        ok = await self._write_paplay(mono, voiced=voiced)
                         if onset:
                             trace("speaker_voice_onset", track=stream_key, rms=rms, write_ok=ok,
                                   bridge_ms=round((time.monotonic() - received) * 1000, 1))

@@ -43,7 +43,10 @@ The picker reports Pepper ready only after the current session publishes audio.
 Mode C limits the LiveKit source queue to 120 ms and buffers up to twelve
 20 ms blocks before it. If the Pi falls behind, the oldest pending blocks
 are dropped to keep speech current. The speaker bridge opens SSH during
-startup. Mode C requests a 60 ms playback buffer by default to absorb jitter.
+startup. In Mode C it sends continuous 40 ms μ-law frames, including pauses
+and quiet endings. It primes each new SSH connection with 120 ms of silence
+and requests a 90 ms PulseAudio buffer. The extra lead absorbs Wi-Fi jitter
+at the cost of some playback delay. It does not accumulate per reply.
 
 ### Inspect a conversation
 
@@ -68,7 +71,11 @@ tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
 - `speaker_voice_onset` marks the first voiced frame after a pause at the
   Pi’s SSH pipe. `bridge_ms` covers the local frame handoff. Neither event
   measures acoustic playback at the robot. Look for `speaker_frame_gap`
-  and `speaker_write_stall` when investigating stutter.
+  and `speaker_write_stall` when investigating stutter. In Mode C,
+  `speaker_underrun` means Pepper’s PulseAudio stream ran out of samples.
+  Compare it with `mic_gap` and `since_voice_ms` to distinguish a shared
+  network stall from an idle period. `speaker_drain_estimate` is an estimate,
+  not a hardware acknowledgement.
 - `mic_gap` marks intervals over 150 ms between incoming Mode C blocks.
   Compare `mic_capture` processing times with `mic_queue` depth, publish wait
   and cumulative dropped blocks. The SDK queue estimate can include a frame
