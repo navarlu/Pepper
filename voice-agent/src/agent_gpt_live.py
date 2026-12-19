@@ -15,6 +15,7 @@ from livekit.plugins import openai
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=False)
 from conversation_events import observe, observe_duplex
 import mode_c_prompts
+from body_controller import BodyController, MODEL
 import session_trace
 from session_trace import trace
 from bridge_client import post_animation  # noqa: E402 (reads bridge URL at import)
@@ -78,6 +79,11 @@ CATALOG = {clip['name']: clip for clip in json.loads(CATALOG_PATH.read_text(enco
 GESTURES = {name: CATALOG[name] for name in get_args(Gesture)}
 
 
+BODY_CLIPS = {**GESTURES, **{name: CATALOG[name] for name in mode_c_prompts.EXTRA}}
+if any(clip["has_sound"] for clip in BODY_CLIPS.values()):
+    raise ValueError("Body controller requires silent clips")
+
+
 def backend_instructions(mode: str) -> str:
     if mode == 'C':
         return mode_c_prompts.backend(GESTURES)
@@ -103,6 +109,26 @@ class Pepper(Agent):
         self._history: list[tuple[str, str]] = []
         self._playback: asyncio.Task | None = None
         self._busy_until = 0.0
+        self.body = None
+
+    def start_body(self, session):
+        if self._mode_c:
+            self.body = BodyController(BODY_CLIPS, self._express, self._busy)
+            self.body.attach(session, self.duplex_session)
+            trace("gesture_policy", version=mode_c_prompts.VERSION, clips=len(BODY_CLIPS), model=MODEL)
+
+    def _busy(self):
+        return bool(self._playback and not self._playback.done()) or time.monotonic() < self._busy_until
+
+    async def _express(self, gesture):
+        # Automatic motions bypass Live's tool loop but use the same timeline
+        # and hardware lock. Nothing is sent back as a conversational answer.
+        call_id = f"motion-{time.monotonic_ns()}"
+        trace("tool_start", name="play_gesture", call_id=call_id, source="body",
+              arguments=json.dumps({"gesture": gesture}))
+        result = self._request_motion(gesture)
+        trace("tool_end", name="play_gesture", call_id=call_id, source="body",
+              status="pending" if "requested" in result else "skipped", result=result)
 
     @function_tool
     async def gesture_history(self, gesture: Gesture | None = None) -> str:
@@ -119,8 +145,17 @@ class Pepper(Agent):
         """Play one movement from the available menu."""
         if gesture not in GESTURES:
             return 'Unsupported gesture; no movement requested.'
-        duration = GESTURES[gesture]['duration_s']
-        if (self._playback and not self._playback.done()) or time.monotonic() < self._busy_until:
+        if self.body:
+            self.body.delegation()
+            if self.body.played:
+                return f'{self.body.played}: already requested this turn. Do not retry.'
+        return self._request_motion(gesture)
+
+    def _request_motion(self, gesture):
+        duration = BODY_CLIPS[gesture]['duration_s']
+        if self.body and (self.body.still or self.body.closed):
+            return f'{gesture}: skipped because movement is disabled.'
+        if self._busy():
             skipped = f'{gesture}: skipped because another movement may be active.'
             self._history.append((gesture, skipped))
             logger.info(skipped)
@@ -195,9 +230,6 @@ async def entrypoint(ctx: JobContext) -> None:
     observe(session)
     trace('agent_start', model=model, backend=backend, voice=voice, mode=mode, room=ctx.room.name)
 
-    if mode == 'C':
-        trace('gesture_policy', version=mode_c_prompts.VERSION, clips=len(GESTURES))
-
     @session.on('agent_state_changed')
     def on_state(event):
         if event.old_state == 'speaking' and event.new_state != 'speaking':
@@ -218,6 +250,7 @@ async def entrypoint(ctx: JobContext) -> None:
     )
 
     observe_duplex(pepper.duplex_session)
+    pepper.start_body(session)
 
     if selected_session:
         await ctx.wait_for_participant(identity=identity)

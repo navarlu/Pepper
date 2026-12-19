@@ -9,7 +9,10 @@ FEL staff member’s work phone, email or office through the university director
 
 Tap **LLM** on either CTU home page, then choose **Mode A**, **Mode B** or **Mode C**.
 All three offer the backend the same 16 silent movements. Mode A lists clip names.
-Modes B and C add each clip’s generated caption. Mode C also offers
+Modes B and C add each clip’s generated caption. Mode C also uses an
+[independent body controller](docs/gpt-live-gestures.md#how-pepper-uses-this)
+with six additional silent clips. Say “Zůstaň v klidu” to pause new gestures
+and “Můžeš se zase hýbat” to resume. Mode C also offers
 [on-demand camera vision](docs/gpt-live-gestures.md#mode-c-camera).
 Standalone sessions use Mode A. The worker receives
 the mode and unique session ID in LiveKit dispatch metadata. The blue
@@ -145,7 +148,8 @@ Each seven-second take goes to OpenAI for transcription once per selected mic. A
 | `tablet-server` | Serve Pepper’s tablet UI |
 
 The worker uses `gpt-live-1.1`, the `marin` voice, and `gpt-5.6-sol`
-with reasoning disabled for gesture selection. Other backend model overrides use
+with reasoning disabled for delegated tools. Mode C independently uses
+`gpt-6.2-sol` for spontaneous gestures. Other backend model overrides use
 their default reasoning setting. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)

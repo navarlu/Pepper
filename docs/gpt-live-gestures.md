@@ -19,19 +19,32 @@ All modes share the same 16 clips and staff directory. Edit `PEPPER_FACTS`
 in the GPT-Live worker to change the lab description. A and B keep the
 original dialogue prompt. A supplies clip names and B adds physical captions.
 
-Mode C uses [separate prompts](../voice-agent/src/mode_c_prompts.py) for
-conversation and tool selection. The voice model initiates expressive moments
-while speaking. The backend gets the social purpose, duration and physical
-description of each clip. A greeting plus introduction needs only one gesture.
-An ability question such as “Umíš mávat?” can be answered without moving.
-An explicit “Zamávej mi” requests a wave. Stillness requests are prompt guidance,
-not an emergency stop. A clip already underway may finish.
+Mode C runs an [independent body controller](../voice-agent/src/body_controller.py)
+alongside GPT-Live. The voice model handles dialogue. Its usual tool backend
+handles explicit gesture requests, history, staff and camera checks.
+Spontaneous motion can start even when the voice model never delegates.
+The controller uses up to one silent movement per reply. It has six additional
+short clips and reserves the listening clip for explicit requests.
 
-Compare against the previous Mode C prompts at revision `4a51996`. The
-`gesture_policy` trace marks the new version. Compare `delegation`, `tool_start`,
-`model_voice_onset` and `gesture_result` around an expressive turn. These
-timestamps measure software activity. They do not measure visible motion onset.
-For a missed gesture, first check whether GPT-Live delegated at all.
+After the first spoken words, the controller collects 220 ms of context.
+For simple Czech and English greetings, introductions and positive hearing
+checks it can select a clip locally. Simple direct wave and nod requests also have a local fallback when GPT-Live skips delegation. Other eligible replies incur a separate
+OpenAI Responses request to GPT-6.2 Sol with storage disabled. This sends up
+to 1,000 characters of the visitor transcript, 200 of the opening reply and
+three recent clip names. No audio, camera frames or tool outputs are attached.
+Speech does not wait. Late, invalid, busy or superseded choices are discarded.
+Foreground delegation takes priority. A movement already underway may finish.
+
+Say “Zůstaň v klidu” or “Stay still” to suppress new gestures for the session
+until “Můžeš se zase hýbat” or “Resume gestures”. These are transcript-based
+commands. They depend on speech recognition and cannot serve as an emergency stop.
+
+Compare against the previous Mode C prompts at revision `18373ff`. Look for
+`gesture_policy` version `independent-v2`. Follow `motion_choice`, `motion_skip`,
+`motion_failed` and `motion_still` in the session trace. Automatic gestures
+appear as `play_gesture` with source `body` and use the same playback lock and
+`gesture_result` receipts as explicit commands. Choice latency starts at the
+opening transcript, before bridge playback. It does not measure visible motion onset.
 
 The default backend is [GPT-5.6 Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol) with reasoning effort set to `none`. Other `GPT_LIVE_BACKEND_MODEL` values use the model default. [GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) rejects `none`.
 
