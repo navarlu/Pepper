@@ -1,0 +1,29 @@
+#detailsToggle{display:block;margin:12px auto;padding:10px 18px;font:18px Arial,sans-serif;
+    color:#005eb8;border:1px solid #91b6db;border-radius:22px;background:#fff;cursor:pointer}
+#detailsToggle[aria-pressed=true]{background:#e3f0fc;border-color:#528ec8}
+#detailsToggle:before{content:"";display:inline-block;width:10px;height:10px;margin:0 9px 1px 0;
+    border-radius:50%;border:2px solid #7d8992;vertical-align:middle}
+#detailsToggle[aria-pressed=true]:before{background:#08796a;border-color:#08796a}
+main.inspect{padding:1vh 3vw 0}
+.inspect #conversation{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+.inspect .controls{width:30%;padding-right:2vw}
+.inspect #status{font-size:18px;height:44px;margin-bottom:6px}
+#details{width:70%;color:#e1e9f2;text-align:left;border:1px solid #253b50;border-radius:8px;
+    background:#101d2a;overflow:hidden;font:16px monospace}
+#details .row{padding:12px 18px;border-top:1px solid #314354}
+#details .metrics{display:-webkit-flex;display:flex;padding:14px 18px;background:#1a3046;color:white}
+.metrics>div{width:22%;padding-left:12px;border-left:1px solid #557695}
+.metrics>div:first-child{width:34%;padding:0 12px 0 0;border:0}
+.metrics small{display:block;font-size:14px;color:#c9e3fa;margin-bottom:5px}
+.metrics b{font-size:18px}
+#meter{width:112px;height:10px;background:#d6e0e9;border-radius:5px;margin-top:8px;overflow:hidden}
+#meterFill{height:100%;width:0;background:#08796a;transition:width .18s linear}
+#details h2{color:#66e3c2;font-size:16px;margin:0 0 5px}
+#details h2 span{float:right;color:#b3c9df;font-weight:normal}
+#details .words{font-size:17px;line-height:1.32;height:14vh;min-height:54px;overflow-y:auto;
+    white-space:pre-wrap;word-wrap:break-word}
+#details .tools h2{color:#f5c46e}
+#toolList{line-height:1.5;height:4.5em;overflow:auto;white-space:pre-wrap;word-wrap:break-word}
+#detailsFoot{padding:9px 18px;color:#b3c9df;border-top:1px solid #314354;font-size:15px}
+@media(max-height:650px){#details .row{padding:8px 14px}.inspect .orb{margin:18px auto}#toolList{height:3em}}
+@media(max-height:560px){#details .words{height:10vh}#details .metrics{padding:9px 14px}}

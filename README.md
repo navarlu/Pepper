@@ -12,14 +12,18 @@ All three offer the backend the same 16 silent movements. Mode A lists clip name
 Modes B and C add each clip’s generated caption. Mode C also offers
 [on-demand camera vision](docs/gpt-live-gestures.md#mode-c-camera).
 Standalone sessions use Mode A. The worker receives
-the choice in `PEPPER_LLM_SESSION` (mode and unique session ID). The blue
+the mode and unique session ID in LiveKit dispatch metadata. The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
 buttons control Pepper’s volume on both LLM screens.
 
 On the configured Pi, `.ctu-menu-enabled` selects menu mode.
 `pepper-ctu-mode.service` watches the robot’s focus and selected session.
-It starts microphone and voice services after a mode is chosen. To inspect the
+It keeps one LiveKit worker process warm without a microphone or model
+session. Choosing a mode starts audio and dispatches a new job. End stops
+the dispatcher and audio clients, deletes the dedicated room and clears
+readiness markers before another session starts. Session logs are retained.
+Restart the controller after changing worker code to reload the warm process. To inspect the
 controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
@@ -50,6 +54,14 @@ and requests a 90 ms PulseAudio buffer. The extra lead absorbs Wi-Fi jitter
 at the cost of some playback delay. It does not accumulate per reply.
 
 ### Inspect a conversation
+
+In Mode A, B or C, tap **Live details** under **End** to see the latest
+completed transcripts, speaking state, recent tools, mic level, queue and
+model response gap. Mode C also shows the selected Pepper mic and speaker
+underruns. The gap measures model speech onset, before speaker playback.
+The panel polls every 400 ms while open. **Hide details** clears the screen
+and stops polling. Each conversation starts with details hidden. Anyone
+looking at the tablet can read the displayed text.
 
 The Pi writes each tablet session to `services/data/conversations/<session>.jsonl`.
 These private, Git-ignored files contain recognized speech from both sides,

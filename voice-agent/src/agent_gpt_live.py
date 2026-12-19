@@ -14,13 +14,14 @@ from livekit.plugins import openai
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=False)
 from conversation_events import observe, observe_duplex
+import session_trace
 from session_trace import trace
 from bridge_client import post_animation  # noqa: E402 (reads bridge URL at import)
 from tools.realtime.lookup_person import lookup_person  # noqa: E402
 from tools.realtime.look_at_scene import look_at_scene  # noqa: E402
 
 logger = logging.getLogger('pepper.gpt-live')
-server = AgentServer(num_idle_processes=0)
+server = AgentServer(num_idle_processes=1)
 
 PEPPER_FACTS = """You are in Matěj Hoffmann’s Humanoids Lab at ČVUT FEL, Karlovo náměstí."""
 
@@ -170,7 +171,10 @@ async def entrypoint(ctx: JobContext) -> None:
     model = os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1')
     backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-sol')
     voice = os.getenv('GPT_LIVE_VOICE', 'marin')
-    selected_session = os.getenv('PEPPER_LLM_SESSION', '')
+    # LiveKit runs each job in its own process. The warm parent has no
+    # visitor identity and must never inherit the previous mode or trace.
+    selected_session = ctx.job.metadata or os.getenv('PEPPER_LLM_SESSION', '')
+    session_trace.SESSION = selected_session
     mode = selected_session.partition('-')[0] or 'A'
     identity = os.getenv('USER_IDENTITY', 'user')
     session = AgentSession(llm=openai.realtime.GPTLiveModel(

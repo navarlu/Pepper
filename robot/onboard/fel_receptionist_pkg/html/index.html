@@ -24,19 +24,38 @@ h1{font-size:38px;margin:0 0 26px;padding:0}
 .live .orb{background:#005eb8;animation:pulse 1.8s ease-in-out infinite;-webkit-animation:pulse 1.8s ease-in-out infinite}
 @-webkit-keyframes pulse{50%{-webkit-transform:scale(1.15);box-shadow:0 0 0 12px rgba(0,94,184,.12)}}
 @keyframes pulse{50%{transform:scale(1.15);box-shadow:0 0 0 12px rgba(0,94,184,.12)}}
-</style><script src="/libs/qi/2/qi.js"></script></head>
+</style><link rel="stylesheet" href="details.css?v=1"><script src="/libs/qi/2/qi.js"></script></head>
 <body><header>
 <div class="indicators" role="status" aria-label="Connection status">
 <div class="indicator"><small>Pi hotspot</small><b id="hotspot">Checking…</b></div>
 <div class="indicator"><small>Speech Docker</small><b id="speech">Checking…</b></div>
 <div class="indicator"><small>Microphone</small><b id="mic">Checking…</b></div>
+<div class="indicator" id="activity" hidden><small>Mic activity</small><div id="meter"><div id="meterFill"></div></div></div>
 </div><div class="actions">
 <button class="button1" id="home" aria-label="CTU home"><img alt="" src="/apps/demo_czc-10cb16/img/home_button.png"></button>
 <button class="button1" data-volume="0" aria-label="Mute"><img alt="" src="/apps/demo_czc-10cb16/img/no-audio.png"></button>
 <button class="button1" data-volume="50" aria-label="Medium volume"><img alt="" src="/apps/demo_czc-10cb16/img/medium-volume.png"></button>
 <button class="button1" data-volume="80" aria-label="High volume"><img alt="" src="/apps/demo_czc-10cb16/img/speaker.png"></button>
-</div></header><main>
+</div></header><main id="main">
 <section id="picker"><h1>LLM</h1><button class="button" id="modeA" disabled>Mode A</button><button class="button" id="modeB" disabled>Mode B</button><button class="button" id="modeC" disabled>Mode C</button><p>A / B · USB microphone &nbsp; &nbsp; C · Pepper microphones</p></section>
-<section id="conversation" hidden><h1 id="mode"></h1><div class="orb"></div><p id="status" role="status">Starting…</p><button class="button" id="end">End</button></section>
+<section id="conversation" hidden>
+<div class="controls">
+<h1 id="mode"></h1><div class="orb"></div><p id="status" role="status">Starting…</p>
+<button class="button" id="end">End</button>
+<button id="detailsToggle" aria-pressed="false" aria-controls="details">Live details</button>
+</div>
+<aside id="details" hidden aria-label="Live conversation details">
+<div class="metrics">
+<div><small>Input</small><b id="channel">—</b></div>
+<div><small>Agent</small><b id="agentState">—</b></div>
+<div><small>Mic queue</small><b id="queue">—</b></div>
+<div><small>Model gap</small><b id="gap">—</b></div>
+</div>
+<div class="row"><h2>Visitor · STT <span id="userState"></span></h2><div class="words" id="visitor"></div></div>
+<div class="row"><h2>Pepper · TTS <span id="pepperState"></span></h2><div class="words" id="reply"></div></div>
+<div class="row tools"><h2>Recent tools</h2><div id="toolList"></div></div>
+<div id="detailsFoot"></div>
+</aside>
+</section>
 <div id="error" role="alert"></div>
-</main><script src="mode.js?v=4"></script></body></html>
+</main><script src="mode.js?v=5"></script></body></html>

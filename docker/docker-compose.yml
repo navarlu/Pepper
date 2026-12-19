@@ -48,7 +48,6 @@ services:
       PYTHONPATH: /workspace/services/src
       LIVEKIT_URL: ws://127.0.0.1:7880
       AGENT_NAME: ${AGENT_NAME:-pepper-agent}
-      PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
       GPT_LIVE_MODEL: ${GPT_LIVE_MODEL:-gpt-live-1.1}
       GPT_LIVE_BACKEND_MODEL: ${GPT_LIVE_BACKEND_MODEL:-gpt-5.6-sol}
       GPT_LIVE_VOICE: ${GPT_LIVE_VOICE:-marin}
@@ -59,6 +58,7 @@ services:
     restart: unless-stopped
 
   dispatcher:
+    stop_signal: SIGINT  # Let asyncio.run execute its disconnect/cleanup blocks.
     build:
       context: ..
       dockerfile: docker/Dockerfile.runtime
@@ -69,6 +69,7 @@ services:
     environment:
       LIVEKIT_HTTP_URL: http://127.0.0.1:7880
       EXPERIMENT_ROOM_NAME: pepper-experiment
+      PEPPER_LLM_SESSION: ${PEPPER_LLM_SESSION:-}
       AGENT_NAME: ${AGENT_NAME:-pepper-agent}
     network_mode: host
     depends_on:
@@ -98,6 +99,7 @@ services:
     restart: unless-stopped
 
   audio-bridge:
+    stop_signal: SIGINT  # Let asyncio.run execute its disconnect/cleanup blocks.
     build:
       context: ..
       dockerfile: docker/Dockerfile.runtime
@@ -119,6 +121,7 @@ services:
     restart: unless-stopped
 
   user-client:
+    stop_signal: SIGINT  # Let asyncio.run execute its disconnect/cleanup blocks.
     build:
       context: ..
       dockerfile: docker/Dockerfile.runtime

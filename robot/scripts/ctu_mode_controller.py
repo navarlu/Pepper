@@ -20,9 +20,11 @@ from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 from urllib.parse import urlsplit
 
+from tablet_details import Details
+
 PROJECT = Path(__file__).resolve().parents[2]
 FOCUS = "fel-receptionist/behavior_1"
-CONVERSATION_WORKERS = ("agent", "user-client", "audio-bridge")
+CONVERSATION_WORKERS = ("user-client", "audio-bridge")
 SERVICES = ("dispatcher", "tablet-server") + CONVERSATION_WORKERS
 READY_FILE = PROJECT / "services/data/llm-agent-ready"
 MIC_READY = PROJECT / "services/data/pepper-mic-ready"
@@ -70,7 +72,7 @@ class ServiceController:
         self._desired = ""  # fail closed until focus is confirmed
         self._applied: str | None = None  # reconcile existing containers on startup
         self._revision = 0
-        self._pending_stop = False
+        self._pending_stop = True
         self._closing = False
         self._worker = threading.Thread(target=self._run, name="compose-controller")
 
@@ -119,7 +121,6 @@ class ServiceController:
         # Do not inherit an HTTP proxy for this localhost-only readiness check.
         opener = build_opener(ProxyHandler({}))
         deadline = time.monotonic() + WORKER_HEALTH_BUDGET_SEC
-        healthy_since = None
         while self._still_active(revision) and time.monotonic() < deadline:
             try:
                 with opener.open(WORKER_HEALTH_URL, timeout=0.7) as resp:
@@ -127,15 +128,8 @@ class ServiceController:
             except (URLError, OSError):
                 healthy = False
             if healthy:
-                # The health server starts shortly before worker registration;
-                # wait briefly for that connection rather than racing dispatch.
-                if healthy_since is None:
-                    healthy_since = time.monotonic()
-                elif time.monotonic() - healthy_since >= 1.0:
-                    log.info("Agent worker health check ready")
-                    return True
-            else:
-                healthy_since = None
+                log.info("Agent worker health check ready")
+                return True
             with self._condition:
                 self._condition.wait_for(lambda: not self._still_active(revision), timeout=0.25)
         if self._still_active(revision):
@@ -156,17 +150,29 @@ class ServiceController:
                                              "session": request, "event": "controller_start"}) + "\n")
             except OSError as exc:
                 log.warning("Cannot prepare conversation logs: %s", exc)
-            # Start all non-dispatcher services and their core dependencies
-            # (even after a manual compose down), then wait for worker
-            # readiness to avoid dispatching into an unregistered worker.
-            if not self._compose("up", "-d", *CONVERSATION_WORKERS, "bridge", request=request):
+            # Keep the agent container independent of the selected session.
+            # When warm, dispatch and audio setup can run concurrently.
+            if not self._compose("up", "-d", "agent", "bridge"):
                 return False
             if not self._wait_for_worker(revision) or not self._still_active(revision):
                 return False
-            if not self._compose("up", "-d", "--no-deps", "dispatcher"):
+            if not self._compose("up", "-d", "--no-deps", *CONVERSATION_WORKERS,
+                                 "dispatcher", request=request):
                 return False
-        elif not self._compose("stop", *SERVICES):
-            return False
+        else:
+            # Stop the re-dispatch loop and audio clients before deleting
+            # the room. Never allow a new selection past a failed cleanup.
+            if not self._compose("stop", "-t", "3", *SERVICES):
+                return False
+            if not self._compose("up", "-d", "orchestrator", "bridge"):
+                return False
+            if not self._compose("exec", "-T", "orchestrator", "uv", "run", "python",
+                                 "services/src/close_tablet_room.py"):
+                return False
+            for marker in (READY_FILE, MIC_READY):
+                marker.unlink(missing_ok=True)
+            if not self._closing and not self._compose("up", "-d", "agent"):
+                return False
         log.info("Conversation services %s", "started" if request else "stopped")
         return True
 
@@ -183,7 +189,7 @@ class ServiceController:
             # services were already stopped (an earlier command may have failed).
             success = self._reconcile(target, revision)
             if closing:
-                if not success:
+                if not self._compose("stop", "-t", "5", "agent") or not success:
                     log.error("Shutdown could not confirm conversation services stopped")
                 return
             with self._condition:
@@ -208,7 +214,7 @@ def speech_status() -> str:
         log.warning("Cannot inspect speech containers: %s", exc)
         return "unavailable"
     running = set(result.stdout.splitlines())
-    required = {"livekit", "orchestrator", "dispatcher", *CONVERSATION_WORKERS}
+    required = {"livekit", "orchestrator", "dispatcher", "agent", *CONVERSATION_WORKERS}
     if not running.intersection(CONVERSATION_WORKERS + ("dispatcher",)):
         return "idle"
     if not required.issubset(running):
@@ -221,6 +227,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
 
     session = None
     memory = None
+    details = Details(PROJECT / "services/data/conversations")
     next_status = 0.0
     published_ready = None
     last_focus = None
@@ -249,13 +256,14 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     session.connect(url, _async=True).value(timeout_ms(QI_CONNECT_MS))
                     memory = session.service("ALMemory", _async=True).value(timeout_ms(QI_CALL_MS))
                     published_ready = None
+                    details.last = details.pending = None
                     log.info("Connected to Pepper")
                 # Focus is the menu's authoritative state, so do not infer it
                 # from the last successful bumper event or running processes.
                 # NAOqi mirrors the focused activity into ALMemory. Reading it
                 # together with the selection avoids waiting on a busy Life service.
-                focus, selected = memory.getListData(
-                    ["AutonomousLife/FocusedActivity", "FEL/LLM/Request"], _async=True
+                focus, selected, details_for = memory.getListData(
+                    ["AutonomousLife/FocusedActivity", "FEL/LLM/Request", "FEL/LLM/DetailsFor"], _async=True
                 ).value(timeout_ms(QI_CALL_MS))
                 if focus != last_focus:
                     log.info("Pepper focused activity: %s", focus or "(none)")
@@ -264,7 +272,10 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                 request = ""
                 if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABC]-[0-9]{10,16}-[0-9]{1,6}", selected):
                     request = selected
+                if request != controller._desired:
+                    next_status = 0.0
                 controller.select(request)
+                details.refresh(memory, request if details_for == request else "")
                 last_active_seen = time.monotonic() if request else None
                 if focus == FOCUS:
                     if time.monotonic() >= next_status:
@@ -281,7 +292,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                             missing_mic = True
                         sample = json.dumps([time.monotonic_ns(), state, missing_mic])
                         memory.insertData("FEL/LLM/SpeechStatus", sample, _async=True).value(timeout_ms(QI_CALL_MS))
-                        next_status = time.monotonic() + 3
+                        next_status = time.monotonic() + (0.8 if request and state != "running" else 3)
                     ready = ""
                     if request:
                         try:
@@ -290,6 +301,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                         except FileNotFoundError:
                             pass
                     if ready != published_ready:
+                        next_status = 0.0
                         memory.insertData("FEL/LLM/Ready", ready, _async=True).value(timeout_ms(QI_CALL_MS))
                         published_ready = ready
                 else:
@@ -318,6 +330,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     session = None
                 exiting.wait(RECONNECT_SEC)
     finally:
+        details.close()
         controller.select("")
         if session is not None:
             try:

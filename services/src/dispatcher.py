@@ -104,6 +104,7 @@ async def _ensure_dispatched(lkapi: api.LiveKitAPI) -> bool:
         dispatch = await lkapi.agent_dispatch.create_dispatch(
             api.CreateAgentDispatchRequest(
                 agent_name=AGENT_NAME, room=ROOM_NAME,
+                metadata=os.getenv("PEPPER_LLM_SESSION", ""),
             )
         )
         print(
@@ -132,6 +133,9 @@ async def main() -> None:
     )
     lkapi = api.LiveKitAPI(LIVEKIT_HTTP_URL, api_key, api_secret)
     try:
+        # End deletes the previous room. Prepare its replacement explicitly
+        # rather than waiting a full polling interval for the mic to join.
+        await lkapi.room.create_room(api.CreateRoomRequest(name=ROOM_NAME, empty_timeout=300))
         while True:
             created = await _ensure_dispatched(lkapi)
             await asyncio.sleep(

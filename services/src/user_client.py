@@ -18,6 +18,7 @@ import asyncio
 import contextlib
 import json
 import os
+import socket
 import sys
 import time
 from pathlib import Path
@@ -88,6 +89,8 @@ class UserAudioClient:
         _load_root_env()
         self.session_id = os.getenv("PEPPER_LLM_SESSION", "")
         self.internal = self.session_id.startswith("C-")
+        self._meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self._meter.setblocking(False)
         self._token_watcher = SessionWatcher("user")
         self.source: rtc.AudioSource | None = None
         self.room: rtc.Room | None = None
@@ -426,7 +429,7 @@ class UserAudioClient:
                 user_client config ever does, it still works.)
              c. Publish the frame to the LiveKit source.
         """
-        max_wait = max_queue = 0.
+        max_wait = max_queue = meter_peak = 0.
         max_pending = 0
         while True:
             if self.audio_queue is None or self.source is None:
@@ -435,7 +438,19 @@ class UserAudioClient:
             frame_bytes, samples_per_channel, rms = await self.audio_queue.get()
             max_pending = max(max_pending, self.audio_queue.qsize())
             now = time.monotonic()
+            meter_peak = max(meter_peak, rms)
             if now - self._last_level_post_monotonic >= 0.25:
+                if self.session_id:
+                    # Only one byte, no audio. The receiver exists only while
+                    # the current tablet session has Live details open.
+                    level = 0 if self.mic_muted else min(100, int(250 * meter_peak ** .5))
+                    try:
+                        self._meter.sendto(bytes([level]), "\0pepper-level-" + self.session_id)
+                    except (ConnectionRefusedError, BlockingIOError):
+                        pass  # Closed panel or a slow reader. Never delay audio.
+                    except OSError as exc:
+                        print(f"[user_client] meter unavailable: {exc}")
+                meter_peak = 0.
                 self._last_level_post_monotonic = now
                 await self._report_debug_event("mic_level", level=rms)
             captured_rms = rms
@@ -852,8 +867,12 @@ async def main() -> None:
     try:
         await client.run()
     finally:
+        client._meter.close()
         await client._report_component_status("stopping", "user client stopped", healthy=False, force=True)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        print("Stopped by interrupt", flush=True)

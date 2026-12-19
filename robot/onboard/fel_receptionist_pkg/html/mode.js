@@ -5,6 +5,83 @@
     var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
     var hotspotName = "lucas-wifi";
     function el(id) { return document.getElementById(id); }
+    var detailsKey = "FEL/LLM/DetailsFor", detailsOpen = false, detailsPending = false;
+    var detailsPoll = 0, lastPayload = "", lastUpdate = 0;
+    function put(id, value) {
+        var node = el(id);
+        if (node.textContent !== value) {
+            node.textContent = value;
+            node.scrollTop = 0;
+        }
+    }
+    function ms(value) { return typeof value === "number" ? Math.round(value) + " ms" : "—"; }
+    function showDetails(data) {
+        put("channel", data.channel || (request.charAt(0) === "C" ? "Pepper" : "USB"));
+        el("meterFill").style.width = (data.level || 0) + "%";
+        put("agentState", data.agent_state || "—");
+        put("queue", ms(data.queue_ms));
+        put("gap", ms(data.gap));
+        put("visitor", data.user || "Waiting for speech…");
+        put("reply", data.assistant || "Waiting for a reply…");
+        put("userState", data.user_state === "speaking" ? "Speaking" : "");
+        put("pepperState", data.agent_state === "speaking" ? "Speaking" : "");
+        put("toolList", (data.tools || []).map(function (tool) {
+            return tool.name + (tool.gesture ? " · " + tool.gesture : "") + "  —  " +
+                tool.status + (typeof tool.ms === "number" ? "  ·  " + ms(tool.ms) : "");
+        }).join("\n") || "No tools called yet");
+        put("detailsFoot", !data.session ? "Waiting for live details…" :
+            "Echo cancellation " + (typeof data.aec !== "boolean" ? "—" : data.aec ? "on" : "off") +
+            "   ·   Mic drops " + (typeof data.dropped_blocks_total === "number" ? data.dropped_blocks_total : "—") +
+            (request.charAt(0) === "C" ? "   ·   Speaker underruns " + data.underruns : ""));
+    }
+    function panel(open) {
+        detailsOpen = open;
+        detailsPoll += 1;
+        detailsPending = false;
+        lastPayload = "";
+        lastUpdate = 0;
+        el("main").className = open ? "inspect" : "";
+        el("details").hidden = !open;
+        el("activity").hidden = !open;
+        el("detailsToggle").setAttribute("aria-pressed", String(open));
+        put("detailsToggle", open ? "Hide details" : "Live details");
+        showDetails({});
+    }
+    function checkDetails() {
+        if (!detailsOpen || !memory || !request) { return; }
+        if (lastUpdate && (Date.now() - lastUpdate > 2500 || (freshUntil && freshUntil <= Date.now()))) {
+            showDetails({});
+            lastPayload = "";
+            lastUpdate = 0;
+        }
+        if (detailsPending || (freshUntil && freshUntil <= Date.now())) { return; }
+        var probe = detailsPoll;
+        detailsPending = true;
+        memory.getData("FEL/LLM/Details").then(function (value) {
+            if (probe !== detailsPoll) { return; }
+            detailsPending = false;
+            if (!value) { return; }
+            if (value !== lastPayload) {
+                var data;
+                try { data = JSON.parse(value); } catch (e) { return; }
+                if (!data || data.session !== request) { return; }
+                showDetails(data);
+                lastPayload = value;
+            }
+            lastUpdate = Date.now();
+        }, function () { if (probe === detailsPoll) { detailsPending = false; } });
+    }
+    el("detailsToggle").onclick = function () {
+        if (!memory || !request || busy) { return; }
+        panel(!detailsOpen);
+        var probe = detailsPoll;
+        memory.insertData(detailsKey, detailsOpen ? request : "").then(checkDetails, function () {
+            if (probe === detailsPoll) {
+                panel(false);
+                put("error", "Live details unavailable. Please try again.");
+            }
+        });
+    };
     function controls() {
         el("modeA").disabled = el("modeB").disabled = el("modeC").disabled = !memory || busy;
         el("end").disabled = !memory || busy;
@@ -16,6 +93,12 @@
     }
     function render(value) {
         request = value || "";
+        panel(false);
+        // A page reload can restore an active conversation, but diagnostics
+        // should always require a fresh tap.
+        memory.insertData(detailsKey, "").then(function () {}, function () {
+            console.warn("Could not clear the tablet details request");
+        });
         ready = "";
         el("picker").hidden = !!request;
         el("conversation").hidden = !request;
@@ -75,7 +158,7 @@
         var message = "Starting…";
         if (state === "unknown") { message = "Waiting for the Pi controller…"; }
         else if (state === "unavailable") { message = "Cannot reach Docker on the Pi."; }
-        else if (missingMic) { message = internal ? "Waiting for Pepper microphones…" : "Connect the USB microphone receiver to the Pi."; }
+        else if (missingMic) { message = internal ? "Connecting Pepper audio…" : "Connect the USB microphone receiver to the Pi."; }
         else if (live) { message = "Conversation active"; }
         el("status").textContent = message;
     }
@@ -123,6 +206,7 @@
             checkSpeech();
         }, failed);
     }, function () {
+        panel(false);
         memory = session = connection = previousSample = null;
         networkUntil = freshUntil = 0;
         indicators();
@@ -130,4 +214,5 @@
     }, location.host);
     setInterval(checkNetwork, 3500);
     setInterval(checkSpeech, 1000);
+    setInterval(checkDetails, 400);
 }());
