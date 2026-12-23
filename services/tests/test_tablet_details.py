@@ -16,15 +16,19 @@ import session_trace
 
 class TabletTest(unittest.TestCase):
     def test_microphone_routing(self):
-        for mode in "ABCD":
+        for mode in "ABCDE":
             session = mode + "-1234567890123-4"
             with self.subTest(mode=mode), patch("ctu_mode_controller.subprocess.run") as run:
                 self.assertTrue(ServiceController._compose("up", "user-client", request=session))
-                self.assertEqual(MIC_OVERRIDE[-1] in run.call_args.args[0], mode in "CD")
+                self.assertEqual(MIC_OVERRIDE[-1] in run.call_args.args[0], mode in "CDE")
                 self.assertEqual(run.call_args.kwargs["env"]["PEPPER_LLM_SESSION"], session)
 
-    def test_mode_d_sequence(self):
-        session = "D-1234567890123-4"
+    def test_gesture_sequences(self):
+        for mode in "DE":
+            with self.subTest(mode=mode):
+                self._check_sequence(mode + "-1234567890123-4")
+
+    def _check_sequence(self, session):
         with tempfile.TemporaryDirectory() as root, patch.multiple(
             session_trace, DIRECTORY=Path(root), SESSION=session
         ):

@@ -18,7 +18,7 @@ def trace(event, **fields):
     if not SESSION:
         log.info("%s", line)
         return
-    if not re.fullmatch(r"[ABCD]-[0-9]{10,16}-[0-9]{1,6}", SESSION):
+    if not re.fullmatch(r"[ABCDE]-[0-9]{10,16}-[0-9]{1,6}", SESSION):
         log.warning("Invalid tablet session ID, skipping trace")
         return
     try:

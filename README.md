@@ -1,13 +1,13 @@
 # Pepper GPT Live receptionist
 
-Use the Pi’s USB microphone in Modes A and B or Pepper’s internal microphones in Modes C and D. GPT Live 1.1 hears
+Use the Pi’s USB microphone in Modes A and B or Pepper’s internal microphones in Modes C, D and E. GPT Live 1.1 hears
 the visitor through LiveKit and streams its reply to Pepper’s speakers. Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. During conversation
 she delegates body movement to a Responses backend, which can also look up a
 FEL staff member’s work phone, email or office through the university directory.
 
 ## Use Pepper’s CTU menu
 
-Tap **LLM** on either CTU home page, then choose **A**, **B**, **C** or **D**.
+Tap **LLM** on either CTU home page, then choose **A**, **B**, **C**, **D** or **E**.
 Modes A through C offer the backend the same 16 silent movements. Mode A lists clip names.
 Modes B and C add each clip’s generated caption. Mode C also uses an
 [independent body controller](docs/gpt-live-gestures.md#how-pepper-uses-this)
@@ -16,7 +16,10 @@ and “Můžeš se zase hýbat” to resume. Mode C also offers
 [on-demand camera vision](docs/gpt-live-gestures.md#mode-c-camera).
 [Mode D](docs/mode-d.md) uses one backend for both gestures and visual checks.
 It can select two successive movements in one call. It supports the same
-stillness commands as C. Standalone sessions use Mode A. The worker receives
+stillness commands as C. [Mode E](docs/mode-e.md) expands D’s 19 gestures to
+346 silent clips with their recorded descriptions. The backend can use 229
+during ordinary speech and the others for explicit requests.
+Standalone sessions use Mode A. The worker receives
 the mode and unique session ID in LiveKit dispatch metadata. The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
@@ -33,17 +36,17 @@ controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
 
-### Pepper microphones in Modes C and D
+### Pepper microphones in Modes C, D and E
 
-Select **Mode C** or **Mode D** and wait for the blue circle to pulse before speaking.
+Select **Mode C**, **Mode D** or **Mode E** and wait for the blue circle to pulse before speaking.
 The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH, estimates
 background noise separately on each, and crossfades toward the channel with
 the strongest speech-band contrast. It starts on front-right, applies spectral
 noise reduction and bounded gain, and publishes one 16 kHz LiveKit track.
-The agent’s audio track supplies the echo cancellation reference. Neither mode
+The agent’s audio track supplies the echo cancellation reference. None of these modes
 opens the USB microphone. A stalled stream triggers reconnection.
 
-The controller adds `docker/docker-compose.pepper-mic.yml` only for C and D.
+The controller adds `docker/docker-compose.pepper-mic.yml` only for C, D and E.
 It needs the Pi user’s existing `~/.ssh/pepper` key and a verified entry for
 `PEPPER_SSH_HOST` in `~/.ssh/known_hosts`. Both files are mounted read-only.
 Check `docker compose --env-file .env -f docker/docker-compose.yml logs -f user-client`
@@ -53,7 +56,7 @@ The picker reports Pepper ready only after the current session publishes audio.
 Each mode limits the LiveKit source queue to 120 ms and buffers up to twelve
 20 ms blocks before it. If the Pi falls behind, the oldest pending blocks
 are dropped to keep speech current. The speaker bridge opens SSH during
-startup. In both modes it sends continuous 40 ms μ-law frames, including pauses
+startup. In all three modes it sends continuous 40 ms μ-law frames, including pauses
 and quiet endings. It primes each new SSH connection with 120 ms of silence
 and requests a 90 ms PulseAudio buffer. The extra lead absorbs Wi-Fi jitter
 at the cost of some playback delay. It does not accumulate per reply.
@@ -62,7 +65,7 @@ at the cost of some playback delay. It does not accumulate per reply.
 
 In any mode, tap **Live details** under **End** to see the latest
 completed transcripts, speaking state, recent tools, mic level, queue and
-model response gap. Modes C and D also show the selected Pepper mic and speaker
+model response gap. Modes C, D and E also show the selected Pepper mic and speaker
 underruns. The gap measures model speech onset, before speaker playback.
 The panel polls every 400 ms while open. **Hide details** clears the screen
 and stops polling. Each conversation starts with details hidden. Anyone
@@ -89,7 +92,7 @@ tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
 - `speaker_voice_onset` marks the first voiced frame after a pause at the
   Pi’s SSH pipe. `bridge_ms` covers the local frame handoff. Neither event
   measures acoustic playback at the robot. Look for `speaker_frame_gap`
-  and `speaker_write_stall` when investigating stutter. In Modes C and D,
+  and `speaker_write_stall` when investigating stutter. In Modes C, D and E,
   `speaker_underrun` means Pepper’s PulseAudio stream ran out of samples.
   Compare it with `mic_gap` and `since_voice_ms` to distinguish a shared
   network stall from an idle period. `speaker_drain_estimate` is an estimate,
@@ -151,7 +154,7 @@ Each seven-second take goes to OpenAI for transcription once per selected mic. A
 
 The worker defaults to `gpt-live-1.1` and the `marin` voice. Modes A–C use `gpt-5.6-sol`
 with reasoning disabled for delegated tools. Mode C independently uses
-`gpt-6.2-sol` for spontaneous gestures. Mode D fixes its backend at `gpt-6.2-sol`
+`gpt-6.2-sol` for spontaneous gestures. Modes D and E fix their backend at `gpt-6.2-sol`
 with low reasoning effort. Backend overrides apply only to Modes A–C. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)

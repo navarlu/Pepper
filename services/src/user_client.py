@@ -88,7 +88,7 @@ class UserAudioClient:
     def __init__(self) -> None:
         _load_root_env()
         self.session_id = os.getenv("PEPPER_LLM_SESSION", "")
-        self.internal = self.session_id.startswith(("C-", "D-"))
+        self.internal = self.session_id.startswith(("C-", "D-", "E-"))
         self._meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._meter.setblocking(False)
         self._token_watcher = SessionWatcher("user")

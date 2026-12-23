@@ -28,7 +28,7 @@ CONVERSATION_WORKERS = ("user-client", "audio-bridge")
 SERVICES = ("dispatcher", "tablet-server") + CONVERSATION_WORKERS
 READY_FILE = PROJECT / "services/data/llm-agent-ready"
 MIC_READY = PROJECT / "services/data/pepper-mic-ready"
-PEPPER_MIC_PREFIXES = ("C-", "D-")
+PEPPER_MIC_PREFIXES = ("C-", "D-", "E-")
 MIC_OVERRIDE = ("-f", str(PROJECT / "docker/docker-compose.pepper-mic.yml"))
 POLL_SEC = 0.3
 RECONNECT_SEC = 1.0
@@ -271,7 +271,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     last_focus = focus
                 last_error = None
                 request = ""
-                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABCD]-[0-9]{10,16}-[0-9]{1,6}", selected):
+                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABCDE]-[0-9]{10,16}-[0-9]{1,6}", selected):
                     request = selected
                 if request != controller._desired:
                     next_status = 0.0

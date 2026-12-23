@@ -1,7 +1,7 @@
 (function () {
     var memory, session, request = "", busy = false;
-    var modes = ["A", "B", "C", "D"];
-    function usesPepperMic() { return /^[CD]-/.test(request); }
+    var modes = ["A", "B", "C", "D", "E"];
+    function usesPepperMic() { return /^[CDE]-/.test(request); }
     var requestKey = "FEL/LLM/Request", readyKey = "FEL/LLM/Ready";
     var connection, previousSample, freshUntil = 0, speechState, missingMic, ready;
     var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
