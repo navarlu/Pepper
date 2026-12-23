@@ -117,19 +117,20 @@ def summarize(events):
         delegations=sum(e["event"] == "delegation" for e in events),
         calls=[e["name"] for e in events if e["event"] == "tool_start"],
         starts=starts,
+        speech=[e["text"].strip() for e in events if e.get("role") == "assistant"],
         timeout=any(e["event"] == "sim_timeout" for e in events),
         completed=sum(e["event"] == "gesture_result" and e["outcome"] == "completed" for e in events),
     )
 
 
-async def simulate(mode="D", instructions=None, prompts=VISITOR):
+async def simulate(mode="D", instructions=None, prompts=VISITOR, *, quiet_seconds=0, agent_factory=worker.Pepper):
     samples = [(text, await visitor_pcm(text)) for text in prompts]
     visitor = Visitor()
     model = worker.create_model(mode)
     session = AgentSession(llm=model)
     session.input.audio = visitor
     session.output.audio = Speaker()
-    agent = worker.Pepper(model=os.getenv("GPT_LIVE_MODEL", "gpt-live-1.1"), mode=mode)
+    agent = agent_factory(model=os.getenv("GPT_LIVE_MODEL", "gpt-live-1.1"), mode=mode)
     if instructions is not None:
         await agent.update_instructions(instructions)
     events = []
@@ -141,9 +142,16 @@ async def simulate(mode="D", instructions=None, prompts=VISITOR):
         events.append(record)
         print(json.dumps(record, ensure_ascii=False, default=str), flush=True)
 
-    def server_error(event):
+    def backend_event(event):
         # The SDK normally hides backend error codes in structured log extras.
         inner = event.get("event") or {}
+        if inner.get("type") == "response.output_item.done":
+            item = inner.get("item") or {}
+            if item.get("type") == "message" and item.get("role") == "assistant":
+                text = "".join(part.get("text", "") for part in item.get("content", [])
+                               if part.get("type") == "output_text")
+                trace("sim_backend_message", text=text[:500])
+            return
         if event["type"] == "error":
             error = event.get("error") or {}
         elif inner.get("type") in ("response.failed", "response.incomplete"):
@@ -174,7 +182,7 @@ async def simulate(mode="D", instructions=None, prompts=VISITOR):
         try:
             await session.start(agent=agent)
             conversation_events.observe_duplex(agent.duplex_session)
-            agent.duplex_session.on("openai_server_event_received", server_error)
+            agent.duplex_session.on("openai_server_event_received", backend_event)
             agent.start_body(session)
             await asyncio.sleep(1)
             for text, pcm in samples:
@@ -193,7 +201,7 @@ async def simulate(mode="D", instructions=None, prompts=VISITOR):
                     quiet = time.monotonic() - begin - events[-1]["ms"] / 1000
                     grace = 3 if session.agent_state == "thinking" else 1.5
                     if (replied and not visitor.pcm and session.agent_state != "speaking"
-                            and quiet > grace and not agent._busy()):
+                            and quiet > max(grace, quiet_seconds) and not agent._busy()):
                         break
                 else:
                     trace("sim_timeout")

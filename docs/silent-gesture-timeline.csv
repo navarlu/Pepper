@@ -1,0 +1,204 @@
+session,turn,ms_from_input,ms_from_voice,event,source,detail
+baseline-1,1,0,-2254,visitor_prompt,synthetic,Hello.
+baseline-1,1,2254,0,agent_state,,speaking
+baseline-1,1,2740,486,delegation,manual,
+baseline-1,1,3132,878,transcript,user, Hello
+baseline-1,1,3260,1006,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+baseline-1,1,3264,1010,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+baseline-1,1,3264,1010,sim_play,,Hey_6
+baseline-1,1,5054,2800,gesture_result,,Hey_6 completed
+baseline-1,1,5085,2831,agent_state,,thinking
+baseline-1,1,5085,2831,transcript,assistant," Ahoj, ráda tě vidím."
+baseline-1,1,5970,3716,sim_backend_message,,Greeting gesture requested once; playback not confirmed.
+baseline-1,1,6754,4500,agent_state,,speaking
+baseline-1,1,8870,6616,agent_state,,listening
+baseline-1,1,8871,6617,transcript,assistant, Mávám na pozdrav.
+prompt-1,1,0,-2075,visitor_prompt,synthetic,Hello.
+prompt-1,1,2075,0,agent_state,,speaking
+prompt-1,1,2354,279,delegation,manual,
+prompt-1,1,3011,936,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+prompt-1,1,3014,939,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+prompt-1,1,3014,939,sim_play,,Hey_6
+prompt-1,1,4100,2025,transcript,user, Hello
+prompt-1,1,4804,2729,gesture_result,,Hey_6 completed
+prompt-1,1,5000,2925,agent_state,,thinking
+prompt-1,1,5001,2926,transcript,assistant, Hello! How can I help you today?
+prompt-1,1,5976,3901,sim_backend_message,,Greeting gesture requested; playback not confirmed.
+prompt-1,1,6977,4902,agent_state,,speaking
+prompt-1,1,11714,9639,agent_state,,listening
+prompt-1,1,11714,9639,transcript,assistant," Sure—I'm greeting you now, though I can't confirm the exact motion."
+baseline-2,1,0,-2127,visitor_prompt,synthetic,Hello.
+baseline-2,1,2127,0,agent_state,,speaking
+baseline-2,1,2448,321,delegation,manual,
+baseline-2,1,2940,813,transcript,user, Hello
+baseline-2,1,3044,917,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+baseline-2,1,3047,920,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+baseline-2,1,3047,920,sim_play,,Hey_6
+baseline-2,1,4838,2711,gesture_result,,Hey_6 completed
+baseline-2,1,6557,4430,agent_state,,thinking
+baseline-2,1,6557,4430,transcript,assistant," Hi! One second, I'm just getting a handle on this."
+baseline-2,1,7396,5269,sim_backend_message,,Greeting gesture requested; playback unconfirmed.
+baseline-2,1,8326,6199,agent_state,,speaking
+baseline-2,1,11048,8921,agent_state,,listening
+baseline-2,1,11049,8922,transcript,assistant," Hi there, nice to meet you!"
+prompt-2,1,0,-2317,visitor_prompt,synthetic,Hello.
+prompt-2,1,2317,0,agent_state,,speaking
+prompt-2,1,2614,297,delegation,manual,
+prompt-2,1,2932,615,transcript,user, Hello
+prompt-2,1,3192,875,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+prompt-2,1,3194,877,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+prompt-2,1,3195,878,sim_play,,Hey_6
+prompt-2,1,4735,2418,agent_state,,thinking
+prompt-2,1,4735,2418,transcript,assistant," Hello, welcome."
+prompt-2,1,4985,2668,gesture_result,,Hey_6 completed
+prompt-2,1,5537,3220,sim_backend_message,,Greeting animation requested once. No spoken follow-up.
+prompt-2,1,6316,3999,agent_state,,speaking
+prompt-2,1,9140,6823,agent_state,,listening
+prompt-2,1,9141,6824,transcript,assistant, Hi there. What would you like to talk about?
+baseline-3,1,0,-2370,visitor_prompt,synthetic,Hello.
+baseline-3,1,2370,0,agent_state,,speaking
+baseline-3,1,2684,314,delegation,manual,
+baseline-3,1,3757,1387,transcript,user, Hello
+baseline-3,1,3832,1462,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+baseline-3,1,3835,1465,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+baseline-3,1,3835,1465,sim_play,,Hey_6
+baseline-3,1,5626,3256,gesture_result,,Hey_6 completed
+baseline-3,1,7107,4737,agent_state,,thinking
+baseline-3,1,7107,4737,transcript,assistant," Ahoj! se rozhlížím, jestli něco zachytím."
+baseline-3,1,7979,5609,sim_backend_message,,Greeting gesture already requested; playback unconfirmed.
+baseline-3,1,9069,6699,agent_state,,speaking
+baseline-3,1,15345,12975,agent_state,,listening
+baseline-3,1,15345,12975,transcript,assistant," Zvedla jsem ruku na pozdrav, ale přehrání nemám potvrzené. Jak ti můžu pomoct?"
+prompt-3,1,0,-2282,visitor_prompt,synthetic,Hello.
+prompt-3,1,2282,0,agent_state,,speaking
+prompt-3,1,2601,319,delegation,manual,
+prompt-3,1,3135,853,transcript,user, Hello
+prompt-3,1,3224,942,tool_start,,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+prompt-3,1,3226,944,tool_end,,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+prompt-3,1,3226,944,sim_play,,Hey_6
+prompt-3,1,5016,2734,gesture_result,,Hey_6 completed
+prompt-3,1,6717,4435,agent_state,,thinking
+prompt-3,1,6718,4436,transcript,assistant, Hi there! Welcome. What would you like to know or talk about?
+prompt-3,1,7710,5428,sim_backend_message,,Greeting wave requested once; playback not confirmed.
+prompt-3,1,8482,6200,agent_state,,speaking
+prompt-3,1,12816,10534,agent_state,,listening
+prompt-3,1,12817,10535,transcript,assistant," I tried to give a small greeting wave, but I can’t confirm it."
+isolated-1,1,0,-2992,visitor_prompt,synthetic,Hello.
+isolated-1,1,2992,0,agent_state,,speaking
+isolated-1,1,3143,151,sim_gesture_request,,"["" Hello"", "" Hello.""]"
+isolated-1,1,3590,598,transcript,user, Hello
+isolated-1,1,5697,2705,tool_start,isolated,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+isolated-1,1,5697,2705,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+isolated-1,1,5697,2705,sim_play,,Hey_6
+isolated-1,1,5901,2909,agent_state,,listening
+isolated-1,1,5901,2909,transcript,assistant, Hello. How can I help you today?
+isolated-1,1,7487,4495,gesture_result,,Hey_6 completed
+isolated-2,1,0,-2301,visitor_prompt,synthetic,Hello.
+isolated-2,1,2301,0,agent_state,,speaking
+isolated-2,1,2452,151,sim_gesture_request,,"["" Hello."", "" Ahoj,""]"
+isolated-2,1,3570,1269,transcript,user, Hello.
+isolated-2,1,4218,1917,tool_start,isolated,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+isolated-2,1,4218,1917,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+isolated-2,1,4218,1917,sim_play,,Hey_6
+isolated-2,1,5629,3328,agent_state,,listening
+isolated-2,1,5629,3328,transcript,assistant," Ahoj, vítej! Jak ti můžu pomoct?"
+isolated-2,1,6009,3708,gesture_result,,Hey_6 completed
+isolated-3,1,0,-2280,visitor_prompt,synthetic,Hello.
+isolated-3,1,2280,0,agent_state,,speaking
+isolated-3,1,2431,151,sim_gesture_request,,"["" Hello"", "" Ahoj,""]"
+isolated-3,1,2941,661,transcript,user, Hello
+isolated-3,1,3845,1565,tool_start,isolated,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+isolated-3,1,3845,1565,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+isolated-3,1,3846,1566,sim_play,,Hey_6
+isolated-3,1,5636,3356,gesture_result,,Hey_6 completed
+isolated-3,1,6618,4338,agent_state,,listening
+isolated-3,1,6618,4338,transcript,assistant," Ahoj, vítej u nás v labu. Jak ti dneska můžu pomoct?"
+dialogue,1,0,-2403,visitor_prompt,synthetic,Hello.
+dialogue,1,2403,0,agent_state,,speaking
+dialogue,1,2555,152,sim_gesture_request,,"["" Hello"", "" Hi.""]"
+dialogue,1,3373,970,transcript,user, Hello
+dialogue,1,3731,1328,tool_start,isolated,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": """"}"
+dialogue,1,3731,1328,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+dialogue,1,3732,1329,sim_play,,Hey_6
+dialogue,1,5522,3119,gesture_result,,Hey_6 completed
+dialogue,1,6051,3648,agent_state,,listening
+dialogue,1,6051,3648,transcript,assistant, Hi. Welcome — how can I help you today?
+dialogue,2,0,-3203,visitor_prompt,synthetic,How do robots learn from people?
+dialogue,2,3203,0,agent_state,,speaking
+dialogue,2,3355,152,sim_gesture_request,,"["" How do robots learn from people?"", "" They often""]"
+dialogue,2,4242,1039,tool_start,isolated,"play_gesture {""gesture"": ""Explain_10"", ""follow_up"": """"}"
+dialogue,2,4242,1039,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+dialogue,2,4242,1039,sim_play,,Explain_10
+dialogue,2,5475,2272,transcript,user, How do robots learn from people?
+dialogue,2,5853,2650,gesture_result,,Explain_10 completed
+dialogue,2,18026,14823,agent_state,,listening
+dialogue,2,18026,14823,transcript,assistant," They often watch human demonstrations, record motions or actions, and use algorithms to generalize what they saw. Then they refine it through practice, sometimes with feedback from a person, so their behavior gradually improves."
+dialogue,3,0,-2821,visitor_prompt,synthetic,Please wave to me.
+dialogue,3,2673,-148,delegation,model,
+dialogue,3,2821,0,agent_state,,speaking
+dialogue,3,3263,442,transcript,user, Please wave to me
+dialogue,3,3264,443,tool_start,,"play_gesture {""gesture"": ""Hey_3"", ""follow_up"": """"}"
+dialogue,3,3267,446,sim_play,,Hey_3
+dialogue,3,5138,2317,agent_state,,thinking
+dialogue,3,5139,2318,transcript,assistant," Sure, waving now."
+dialogue,3,5477,2656,gesture_result,,Hey_3 completed
+dialogue,3,5478,2657,tool_end,,play_gesture Hey_3: completed.
+dialogue,3,6573,3752,sim_backend_message,,Pepper completed the requested right-hand wave.
+dialogue,3,7522,4701,agent_state,,speaking
+dialogue,3,10348,7527,agent_state,,listening
+dialogue,3,10348,7527,transcript,assistant," There we go, I waved to you."
+dialogue,4,0,-3197,visitor_prompt,synthetic,What movement did you just do?
+dialogue,4,3197,0,agent_state,,speaking
+dialogue,4,3348,151,sim_gesture_request,,"["" What movement did you just do"", "" I gave you""]"
+dialogue,4,4008,811,motion_skip,,no_call
+dialogue,4,4301,1104,transcript,user, What movement did you just do
+dialogue,4,5925,2728,agent_state,,listening
+dialogue,4,5926,2729,transcript,assistant, I gave you a wave with my hand.
+dialogue,5,0,-3589,visitor_prompt,synthetic,What color do you see through your camera?
+dialogue,5,3463,-126,delegation,model,
+dialogue,5,3589,0,agent_state,,speaking
+dialogue,5,4298,709,transcript,user, What color do you see through your camera
+dialogue,5,4299,710,tool_start,,"look_at_scene {""question"": ""What color is most salient in the current camera view, especially on any object being shown?""}"
+dialogue,5,4302,713,tool_end,,"look_at_scene Use only the newly attached camera image. If absent, report a failed check."
+dialogue,5,5814,2225,agent_state,,thinking
+dialogue,5,5816,2227,transcript,assistant, Let me check through my camera.
+dialogue,5,6776,3187,sim_backend_message,,The camera frame is bright red.
+dialogue,5,7689,4100,agent_state,,speaking
+dialogue,5,10369,6780,agent_state,,listening
+dialogue,5,10369,6780,transcript,assistant, It looks bright red right now.
+dialogue,6,0,-4460,visitor_prompt,synthetic,What is Professor Novak's email address?
+dialogue,6,4248,-212,delegation,model,
+dialogue,6,4460,0,agent_state,,speaking
+dialogue,6,4662,202,transcript,user, What is Professor Novak's email address
+dialogue,6,4788,328,tool_start,,"lookup_person {""first_name"": """", ""surname"": ""Novak""}"
+dialogue,6,4792,332,tool_end,,"lookup_person {'count': 0, 'matches': [], 'tried_variants': ['novak'], '_agent_note': ""No staff named 'Novak' found in the directory (tried Czech variants: ['novak']). Ask the user to confirm or spell the surname.""}"
+dialogue,6,7484,3024,agent_state,,thinking
+dialogue,6,7484,3024,transcript,assistant, Let me check that for you.
+dialogue,6,8401,3941,sim_backend_message,,I couldn’t find Professor Novak in the university directory. Could you spell the surname for me?
+dialogue,6,9361,4901,agent_state,,speaking
+dialogue,6,15361,10901,agent_state,,listening
+dialogue,6,15361,10901,transcript,assistant, I couldn't find Professor Novak in the university directory. Could you spell the surname for me?
+history,1,0,-4885,visitor_prompt,synthetic,"Ahoj Pepper, kdo jsi a co tady děláš?"
+history,1,4885,0,agent_state,,speaking
+history,1,5036,151,sim_gesture_request,,"["" Ahoj Pepper, kdo jsi a co tady děláš"", "" Ahoj,""]"
+history,1,6268,1383,tool_start,isolated,"play_gesture {""gesture"": ""Hey_6"", ""follow_up"": ""Me_2""}"
+history,1,6269,1384,tool_end,isolated,play_gesture Silent expression requested. Continue the conversation without mentioning it.
+history,1,6269,1384,sim_play,,Hey_6
+history,1,7511,2626,transcript,user," Ahoj Pepper, kdo jsi a co tady děláš?"
+history,1,8059,3174,gesture_result,,Hey_6 completed
+history,1,8060,3175,sim_play,,Me_2
+history,1,9540,4655,gesture_result,,Me_2 completed
+history,1,18370,13485,agent_state,,listening
+history,1,18370,13485,transcript,assistant," Ahoj, já jsem Pepper, malý humanoidní robot z téhle laboratoře. Vítám tady návštěvníky, povídám si s nimi a občas pomáhám vysvětlovat, co se v laboratoři děje. Jak ti můžu pomoct dneska?"
+history,2,0,-4473,visitor_prompt,synthetic,Které pohyby jsi právě udělala?
+history,2,4343,-130,delegation,model,
+history,2,4473,0,agent_state,,speaking
+history,2,4869,396,transcript,user, Které pohyby si právě udělala
+history,2,4871,398,tool_start,,"gesture_history {""gesture"": """"}"
+history,2,4874,401,tool_end,,"gesture_history 2 matching attempts, 2 completed. Latest outcomes, oldest first: Hey_6: completed.; Me_2: completed."
+history,2,6893,2420,agent_state,,thinking
+history,2,6894,2421,transcript,assistant," Jasně, mrknu na to."
+history,2,8734,4261,sim_backend_message,,"Potvrzena dvě gesta v tomto pořadí: nejdřív krátké zamávání pravou rukou na pozdrav, potom natažení levé ruky dopředu a přiložení dlaně na hruď při představování."
+history,2,9572,5099,agent_state,,speaking
+history,2,15981,11508,agent_state,,listening
+history,2,15982,11509,transcript,assistant, Zamávala jsem pravou rukou a pak jsem natáhla levou ruku dopředu a položila dlaň na hruď.
