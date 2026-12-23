@@ -45,24 +45,14 @@ ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 TOPIC_CHAT = "lk.chat"
 
 # ── AEC (WebRTC AEC3 via LiveKit's AudioProcessingModule) ────────────
-# Cancels Pepper's chest-speaker leak into the DJI mic so VAD-based
-# voice barge-in can be re-enabled in the streaming workers without
-# the agent interrupting itself. Reference signal is the agent's
-# LiveKit audio track (subscribed below). APM hard-requires exactly
-# 10 ms frames at 8/16/32/48 kHz, int16 interleaved.
-#
-# We pick 16 kHz because the agent's TTS track is already 16 kHz mono
-# (no resample on the reference side) and STT plugins downstream
-# resample to 16 kHz anyway. AEC3 at 16 kHz is ~3× cheaper than 48 kHz.
+# Both paths use the agent track as a render reference. Pepper's four
+# microphones need cancellation before they are mixed and queued. USB has
+# a single microphone and uses the existing APM after resampling.
 APM_SAMPLE_RATE = 16000
 APM_FRAME_MS = 10
 APM_SAMPLES_PER_FRAME = APM_SAMPLE_RATE * APM_FRAME_MS // 1000  # 160
 APM_BYTES_PER_FRAME = APM_SAMPLES_PER_FRAME * 2                 # int16 mono
-# `set_stream_delay_ms` is the playback→capture delay AEC3 uses as
-# its initial hint. The internal delay estimator then adapts within
-# a ±~200 ms window. transport_probe.py + the user-client ALSA stack
-# put us at ~120 ms end-to-end (ssh+paplay ~25 ms + room reverb +
-# mic ALSA tail). Override via env if your setup differs.
+# USB only. Pepper aligns the reference against raw PCM in pepper_echo.py.
 APM_STREAM_DELAY_MS = int(os.environ.get("APM_STREAM_DELAY_MS", "120"))
 
 
@@ -104,24 +94,14 @@ class UserAudioClient:
         self.test_mode = str(USER_CLIENT_TEST_MODE or "publish").strip().lower()
         self.mic_muted = False
         # ── AEC ─────────────────────────────────────────────────────
-        # One APM per process. The C++ adaptive filter is the only
-        # interesting state; it re-adapts on its own when the agent
-        # track changes (new dispatch / variant swap), so we do not
-        # recreate the APM on reconnect.
-        self._apm = AudioProcessingModule(
-            echo_cancellation=True,
-            noise_suppression=not self.internal,  # Pepper's mic array already filters each mic.
-            high_pass_filter=True,
-            # DJI MIC MINI does its own AGC; enabling another stage
-            # here would cause pumping under loud speech.
-            auto_gain_control=False,
-        )
-        self._apm.set_stream_delay_ms(APM_STREAM_DELAY_MS)
-        # Reference-loop bookkeeping. `reference_present` gates AEC on
-        # the capture side: skip `process_stream` when no agent track
-        # is subscribed (pass-through). Feeding zeros instead would
-        # teach AEC3 a false "no echo" model that takes hundreds of ms
-        # to forget once the real reference returns.
+        self._pepper_echo = None
+        self._apm = None
+        if not self.internal:
+            self._apm = AudioProcessingModule(
+                echo_cancellation=True, noise_suppression=True,
+                high_pass_filter=True, auto_gain_control=False,
+            )
+            self._apm.set_stream_delay_ms(APM_STREAM_DELAY_MS)
         self._reference_present: asyncio.Event | None = None
         self._reference_task: asyncio.Task | None = None
         self._reference_track_sid: str | None = None
@@ -249,6 +229,7 @@ class UserAudioClient:
             old_task = self._reference_task
             if old_task is not None and not old_task.done():
                 old_task.cancel()
+            self._clear_reference()
             self._reference_track_sid = track_sid
             self._reference_task = asyncio.create_task(
                 self._reference_loop(track, identity, track_sid)
@@ -264,8 +245,13 @@ class UserAudioClient:
                 self._reference_task.cancel()
             self._reference_task = None
             self._reference_track_sid = None
-            if self._reference_present is not None:
-                self._reference_present.clear()
+            self._clear_reference()
+
+    def _clear_reference(self):
+        if self._reference_present is not None:
+            self._reference_present.clear()
+        if self._pepper_echo is not None:
+            self._pepper_echo.reset_reference()
 
     def _subscribe_to_agent_audio(self, publication, participant) -> None:
         if publication.kind == rtc.TrackKind.KIND_AUDIO and is_agent_participant(participant):
@@ -323,7 +309,10 @@ class UserAudioClient:
         self._reconnect_reason = ""
         self._connected_room_name = ""
         self._connected_identity = ""
-        # Fresh AEC state per connection.
+        # A previous room's render samples must never reach this one.
+        if self.internal:
+            from pepper_echo import PepperEcho
+            self._pepper_echo = PepperEcho()
         self._reference_present = asyncio.Event()
         self._reference_task = None
         self._reference_track_sid = None
@@ -380,7 +369,10 @@ class UserAudioClient:
         try:
             async for ev in stream:
                 try:
-                    self._apm.process_reverse_stream(ev.frame)
+                    if self._pepper_echo is not None:
+                        self._pepper_echo.push_reference(ev.frame.data)
+                    else:
+                        self._apm.process_reverse_stream(ev.frame)
                 except Exception as exc:
                     # A single bad frame should not kill the loop —
                     # log and continue so subsequent frames keep AEC3
@@ -396,8 +388,8 @@ class UserAudioClient:
         except asyncio.CancelledError:
             pass
         finally:
-            if self._reference_present is not None and self._reference_track_sid == track_sid:
-                self._reference_present.clear()
+            if self._reference_track_sid == track_sid and self._reference_task is asyncio.current_task():
+                self._clear_reference()
             try:
                 await stream.aclose()
             except Exception:
@@ -408,26 +400,10 @@ class UserAudioClient:
             )
 
     async def _audio_sender_loop(self) -> None:
-        """Mic → resample → AEC → publish.
+        """Publish 10 ms frames. Only USB needs resampling and mono AEC here.
 
-        Pipeline per dequeued mic block (50 ms @ 48 kHz, int16 mono):
-          1. Push raw int16 bytes through the resampler → list of
-             AudioFrames at APM_SAMPLE_RATE (16 kHz).
-          2. Concatenate the resampler's output bytes onto the carry
-             buffer (the resampler does not guarantee output is a
-             multiple of 10 ms, so we accumulate and slice ourselves).
-          3. Slice the carry into 10 ms frames; for each frame:
-             a. If a reference is live, run `process_stream` in-place
-                (AEC + NS + HPF). Otherwise pass through — feeding
-                zeros to AEC3 would teach it a false "no echo" model
-                that takes hundreds of ms to forget.
-             b. If `mic_muted` is True (set by pepper.state), zero
-                the frame after AEC so production downstream sees
-                silence but AEC still gets to adapt on the real mic
-                audio. (Cheap belt-and-braces — the streaming setup
-                no longer publishes mic_muted, but if production
-                user_client config ever does, it still works.)
-             c. Publish the frame to the LiveKit source.
+        Pepper's array has already undergone echo cancellation before filtering,
+        gain and queueing. Soft mute always applies last, just before publication.
         """
         max_wait = max_queue = meter_peak = 0.
         max_pending = 0
@@ -455,8 +431,9 @@ class UserAudioClient:
                 await self._report_debug_event("mic_level", level=rms)
             captured_rms = rms
             ref_on = bool(self._reference_present and self._reference_present.is_set())
-            # Post-AEC level of what was actually published this block —
-            # `captured_rms` is the raw mic, before AEC/NS/mute.
+            aec_active = ref_on and (self._pepper_echo is None or self._pepper_echo.active)
+            # Pepper's queued RMS already includes array echo cancellation.
+            # The pre/post filter levels are in the echo diagnostics below.
             sent_sq_sum = 0.0
             sent_samples = 0
 
@@ -483,9 +460,7 @@ class UserAudioClient:
                     num_channels=USER_MIC_CHANNELS,
                     samples_per_channel=APM_SAMPLES_PER_FRAME,
                 )
-                # AEC: in-place modification of af.data. Skip when no
-                # reference is subscribed (pass-through).
-                if ref_on:
+                if ref_on and self._apm is not None:
                     try:
                         self._apm.process_stream(af)
                     except Exception as exc:
@@ -531,7 +506,7 @@ class UserAudioClient:
                     print(
                         f"[user_client] first audio frame sent "
                         f"rate={APM_SAMPLE_RATE} samples={APM_SAMPLES_PER_FRAME} "
-                        f"rms={rms:.4f} aec={'on' if ref_on else 'off'}"
+                        f"rms={rms:.4f} aec={'on' if aec_active else 'off'}"
                     )
                     self._last_audio_log_monotonic = now
 
@@ -544,7 +519,7 @@ class UserAudioClient:
                 sent_rms = (sent_sq_sum / sent_samples) ** 0.5 if sent_samples else 0.0
                 print(
                     f"[mic_dbg] muted={self.mic_muted} captured_rms={captured_rms:.4f} "
-                    f"sent_rms={sent_rms:.4f} aec={'on' if ref_on else 'off'}",
+                    f"sent_rms={sent_rms:.4f} aec={'on' if aec_active else 'off'}",
                     flush=True,
                 )
 
@@ -558,13 +533,16 @@ class UserAudioClient:
                 trace("mic_queue", frames=self._frames_sent, queue_ms=round(queued_ms, 1),
                       max_queue_ms=round(max_queue, 1), max_publish_wait_ms=round(max_wait, 1),
                       max_pending_blocks=max_pending, dropped_blocks_total=self._dropped_blocks,
-                      aec=ref_on, peak_rms=round(self._peak_rms, 4))
+                      aec=aec_active,
+                      peak_rms=round(self._peak_rms, 4))
+                if self._pepper_echo is not None:
+                    trace("mic_echo", **self._pepper_echo.diagnostics())
                 max_wait = max_queue = 0.
                 max_pending = 0
                 print(
                     f"[user_client] audio heartbeat frames={self._frames_sent} "
                     f"queue_ms={queued_ms:.1f} last_rms={rms:.4f} "
-                    f"peak_rms={self._peak_rms:.4f} aec={'on' if ref_on else 'off'} "
+                    f"peak_rms={self._peak_rms:.4f} aec={'on' if aec_active else 'off'} "
                     f"carry_bytes={len(self._aec_carry)}"
                 )
                 self._last_audio_log_monotonic = now
@@ -790,7 +768,7 @@ class UserAudioClient:
 
                 if USER_MIC_SAMPLE_RATE != pepper_mic.RATE or USER_MIC_CHANNELS != 1:
                     raise RuntimeError("Internal audio requires the Pepper microphone Compose override")
-                await pepper_mic.capture(_callback, self._reconnect_requested)
+                await pepper_mic.capture(_callback, self._reconnect_requested, self._pepper_echo)
                 return
             print(f"[user_client] starting microphone device={USER_MIC_DEVICE!r} "
                   f"rate={USER_MIC_SAMPLE_RATE} blocksize={USER_MIC_BLOCKSIZE}")
@@ -820,8 +798,7 @@ class UserAudioClient:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._reference_task
                 self._reference_task = None
-            if self._reference_present is not None:
-                self._reference_present.clear()
+            self._clear_reference()
             self._reference_track_sid = None
             if self.room:
                 print("[user_client] disconnecting room")

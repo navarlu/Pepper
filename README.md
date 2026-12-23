@@ -39,12 +39,23 @@ The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/
 
 ### Pepper microphones in all three tablet modes
 
-The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH, estimates
-background noise separately on each, and crossfades toward the channel with
-the strongest speech-band contrast. It starts on front-right, applies spectral
-noise reduction and bounded gain, and publishes one 16 kHz LiveKit track.
-The agent’s audio track supplies the echo cancellation reference. None of these modes
-opens the USB microphone. A stalled stream triggers reconnection.
+The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH.
+It matches the agent’s audio track to the raw front-right mic to estimate playback
+delay. A separate WebRTC filter cancels the speaker signal on each channel
+before noise estimation, mic selection, gain and queueing. The Pi starts on
+front-right and crossfades toward the mic with the strongest speech-band contrast.
+A final check reduces any remaining speaker audio that closely matches the
+reference. The microphone stays open so visitors can interrupt Pepper.
+
+The Pi publishes one 16 kHz LiveKit track. If the speaker reference drops out,
+the Pi keeps processing the array and resumes cancellation when audio returns.
+A stalled microphone stream triggers reconnection. The USB microphone is used
+only in standalone operation.
+
+Run `uv run --offline python tools/benchmark_pepper_echo.py` to compare both
+filters on simulated speech, interruptions, variable playback delay and delayed
+mic packets. The benchmark uses the repository’s sample clip and any matching
+cached synthetic utterances. It needs no robot or microphone.
 
 The controller adds `docker/docker-compose.pepper-mic.yml` for all tablet sessions.
 It needs the Pi user’s existing `~/.ssh/pepper` key and a verified entry for
@@ -97,6 +108,12 @@ tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
   Compare it with `mic_gap` and `since_voice_ms` to distinguish a shared
   network stall from an idle period. `speaker_drain_estimate` is an estimate,
   not a hardware acknowledgement.
+- `mic_echo` reports the latest estimated speaker delay, matches and realignments
+  since the last reference reset. The five-second levels `raw_rms` and
+  `filtered_rms` include visitor speech and room noise across all four channels
+  before gain. `residual_blocks` counts 20 ms blocks attenuated after mixing.
+  `echo_reference_gap` marks an exhausted reference buffer. `echo_failed`
+  records WebRTC filter errors.
 - `mic_gap` marks intervals over 150 ms between incoming Pepper microphone blocks.
   Compare `mic_capture` processing times with `mic_queue` depth, publish wait
   and cumulative dropped blocks. The SDK queue estimate can include a frame

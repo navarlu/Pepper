@@ -85,7 +85,7 @@ class PepperMic:
         return out * np.linspace(old_gain, self.gain, HOP)
 
 
-async def capture(callback, stop):
+async def capture(callback, stop, mic: PepperMic):
     remote = (f"exec parec --raw -d alsa_input.PCH.input-microphones --format=ulaw "
               f"--rate={RATE} --channels=4 --channel-map={','.join(CHANNELS)} "
               "--no-remix --latency-msec=40")
@@ -97,7 +97,6 @@ async def capture(callback, stop):
         f"{PEPPER_SSH_USER}@{PEPPER_SSH_HOST}", remote,
         stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE)
     try:
-        mic = PepperMic()
         logged = 0
         previous = None
         max_gap = 0.
