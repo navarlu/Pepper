@@ -58,17 +58,32 @@ class Details:
             self.data["underruns"] += 1
         elif event == "tool_start":
             tool = {"id": item.get("call_id"), "name": item.get("name"), "status": "running"}
+            rows = [tool]
             if tool["name"] == "play_gesture":
                 args = json.loads(item.get("arguments") or "{}")
                 if isinstance(args, dict):
                     tool["gesture"] = str(args.get("gesture", ""))[:40]
-            self.data["tools"] = [tool] + self.data["tools"][:2]
-        elif event in ("tool_end", "gesture_result"):
+                    if args.get("follow_up"):
+                        rows.append(dict(tool, gesture=str(args["follow_up"])[:40]))
+            self.data["tools"] = (rows + self.data["tools"])[:3]
+        elif event == "tool_end":
+            # One Mode D call can request two clips. Each gets its own later playback result.
+            status = item.get("status")
             for tool in self.data["tools"]:
-                if event == "tool_end" and tool["id"] == item.get("call_id"):
-                    tool.update(status=item.get("status"), ms=item.get("duration_ms"))
-                    break
-                if event == "gesture_result" and tool.get("gesture") == item.get("gesture"):
+                if tool["id"] != item.get("call_id") or tool["status"] != "running":
+                    continue
+                if tool.get("gesture") and self.request.startswith("D-"):
+                    result = str(item.get("result") or "").lower()
+                    if "skipped" in result or "unsupported" in result:
+                        status = "skipped"
+                    elif "requested" in result:
+                        status = "pending"
+                tool.update(status=status, ms=item.get("duration_ms"))
+        elif event == "gesture_result":
+            for tool in self.data["tools"]:
+                if self.request.startswith("D-") and tool["status"] not in ("running", "pending"):
+                    continue
+                if tool.get("gesture") == item.get("gesture"):
                     tool.update(status=item.get("outcome"), ms=item.get("duration_ms"))
                     break
 

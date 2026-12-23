@@ -88,7 +88,7 @@ class UserAudioClient:
     def __init__(self) -> None:
         _load_root_env()
         self.session_id = os.getenv("PEPPER_LLM_SESSION", "")
-        self.internal = self.session_id.startswith("C-")
+        self.internal = self.session_id.startswith(("C-", "D-"))
         self._meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._meter.setblocking(False)
         self._token_watcher = SessionWatcher("user")
@@ -110,7 +110,7 @@ class UserAudioClient:
         # recreate the APM on reconnect.
         self._apm = AudioProcessingModule(
             echo_cancellation=True,
-            noise_suppression=not self.internal,  # Mode C already filters each mic.
+            noise_suppression=not self.internal,  # Pepper's mic array already filters each mic.
             high_pass_filter=True,
             # DJI MIC MINI does its own AGC; enabling another stage
             # here would cause pumping under loud speech.
@@ -460,7 +460,7 @@ class UserAudioClient:
             sent_sq_sum = 0.0
             sent_samples = 0
 
-            # Mode C already captures at the AEC rate. USB normally needs resampling.
+            # Pepper already captures at the AEC rate. USB normally needs resampling.
             if self._resampler is None:
                 self._aec_carry.extend(frame_bytes)
             else:
@@ -789,7 +789,7 @@ class UserAudioClient:
                 import pepper_mic
 
                 if USER_MIC_SAMPLE_RATE != pepper_mic.RATE or USER_MIC_CHANNELS != 1:
-                    raise RuntimeError("Mode C requires the Pepper microphone Compose override")
+                    raise RuntimeError("Internal audio requires the Pepper microphone Compose override")
                 await pepper_mic.capture(_callback, self._reconnect_requested)
                 return
             print(f"[user_client] starting microphone device={USER_MIC_DEVICE!r} "

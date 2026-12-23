@@ -3,7 +3,7 @@ Audio Bridge — subscribes to agent audio in LiveKit and streams PCM
 directly into Pepper's PulseAudio daemon via a persistent ssh+paplay
 subprocess.
 
-Mode C keeps the stream fed across pauses and sends μ-law audio. The USB
+Modes C and D keep the stream fed across pauses and send μ-law audio. The USB
 modes use gated linear PCM. The bridge estimates drain after the last voiced
 frame. Only PulseAudio's own stream events report a playback underrun.
 """
@@ -40,7 +40,7 @@ from session import SessionWatcher, is_agent_participant, post_debug_event
 
 PAPLAY_RESPAWN_BACKOFF_SEC = 2.0
 TOPIC_SPEECH = "pepper.speech"
-INTERNAL = SESSION.startswith("C-")
+INTERNAL = SESSION.startswith(("C-", "D-"))
 FRAME_MS = 40 if INTERNAL else 10
 PRIME_MS = 120 if INTERNAL else 0
 
@@ -48,7 +48,7 @@ PRIME_MS = 120 if INTERNAL else 0
 def _build_ssh_cmd() -> list[str]:
     """Construct the ssh+paplay command list.
 
-    Mode C sends mono μ-law. The USB modes send linear 16-bit PCM.
+    Modes C and D send mono μ-law. The USB modes send linear 16-bit PCM.
     `--latency-msec=<n>` is honoured by PA on Pepper. ServerAliveInterval
     keeps the SSH session alive across long idle periods so the next
     utterance reuses the same pipe.

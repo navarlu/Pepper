@@ -1,6 +1,7 @@
 """GPT-Live speech-to-speech worker with backend-selected Pepper gestures."""
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -9,16 +10,17 @@ from pathlib import Path
 from typing import Literal, get_args
 
 from dotenv import load_dotenv
-from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool, room_io
+from livekit.agents import Agent, AgentServer, AgentSession, JobContext, cli, function_tool, llm, room_io
 from livekit.plugins import openai
 
 load_dotenv(Path(__file__).resolve().parents[2] / '.env', override=False)
 from conversation_events import observe, observe_duplex
 import mode_c_prompts
-from body_controller import BodyController, MODEL
+import mode_d_prompts
+from body_controller import BodyController, MODEL, STOP, RESUME, normalized
 import session_trace
 from session_trace import trace
-from bridge_client import post_animation  # noqa: E402 (reads bridge URL at import)
+from bridge_client import camera_snapshot, post_animation  # noqa: E402 (reads bridge URL at import)
 from tools.realtime.lookup_person import lookup_person  # noqa: E402
 from tools.realtime.look_at_scene import look_at_scene  # noqa: E402
 
@@ -80,11 +82,14 @@ GESTURES = {name: CATALOG[name] for name in get_args(Gesture)}
 
 
 BODY_CLIPS = {**GESTURES, **{name: CATALOG[name] for name in mode_c_prompts.EXTRA}}
-if any(clip["has_sound"] for clip in BODY_CLIPS.values()):
+D_CLIPS = {name: CATALOG[name] for name in mode_d_prompts.CLIPS}
+if any(clip["has_sound"] for clip in (BODY_CLIPS | D_CLIPS).values()):
     raise ValueError("Body controller requires silent clips")
 
 
 def backend_instructions(mode: str) -> str:
+    if mode == 'D':
+        return mode_d_prompts.backend(D_CLIPS)
     if mode == 'C':
         return mode_c_prompts.backend(GESTURES)
     menu = [
@@ -98,7 +103,23 @@ class Pepper(Agent):
     def __init__(self, model: str = 'gpt-live-1.1', mode: str = 'A') -> None:
         handoff = 'generate <|SpawnThinking|>' if model == 'gpt-live-1' else 'delegate to the backend'
         instructions = VOICE_INSTRUCTIONS.format(handoff=handoff, facts=PEPPER_FACTS)
-        tools = [lookup_person]
+        self._mode_d = mode == 'D'
+        self._clips = D_CLIPS if self._mode_d else BODY_CLIPS
+        if self._mode_d:
+            instructions = mode_d_prompts.VOICE.format(handoff=handoff, facts=PEPPER_FACTS)
+            tools = [
+                lookup_person,
+                function_tool(self.look_at_scene),
+                function_tool(self.play_sequence, name="play_gesture"),
+                function_tool(self.motion_history, name="gesture_history"),
+            ]
+            self._still = self._closed = self._speaking = False
+            self._visitor = ""
+            self._turn = 0
+            self._animate_reply = False
+            self._automatic_turn = None
+        else:
+            tools = [lookup_person, function_tool(self.gesture_history), function_tool(self.play_gesture)]
         if mode == 'C':
             tools.append(look_at_scene)
             instructions = mode_c_prompts.VOICE.format(
@@ -112,10 +133,107 @@ class Pepper(Agent):
         self.body = None
 
     def start_body(self, session):
+        if self._mode_d:
+            session.on("user_state_changed", self._user_state)
+            session.on("agent_state_changed", self._speech_state)
+            self.duplex_session.on("delegation_created", self._delegated)
+            session.on("close", self._close_motion)
+            self.duplex_session.on("openai_server_event_received", self._visitor_input)
+            trace("gesture_policy", version="backend-v1", clips=len(D_CLIPS), model=backend_model("D"))
         if self._mode_c:
             self.body = BodyController(BODY_CLIPS, self._express, self._busy)
             self.body.attach(session, self.duplex_session)
             trace("gesture_policy", version=mode_c_prompts.VERSION, clips=len(BODY_CLIPS), model=MODEL)
+
+    def _user_state(self, event):
+        if event.new_state == "speaking":
+            self._animate_reply = True
+            self._turn += 1
+
+    def _delegated(self, event):
+        # A foreground task already owns this turn, including its spoken result.
+        self._animate_reply = False
+        if event.source == "model":
+            self._automatic_turn = None
+
+    def _speech_state(self, event):
+        self._speaking = event.new_state == "speaking"
+        if self._speaking and self._animate_reply:
+            self._animate_reply = False
+            if self._still or self._closed or self._busy():
+                trace("motion_skip", reason="disabled" if self._still or self._closed else "busy")
+                return
+            try:
+                self._automatic_turn = self._turn
+                self.duplex_session.delegate(mode_d_prompts.ON_SPEECH)
+            except llm.RealtimeError as exc:
+                self._automatic_turn = None
+                trace("motion_skip", reason="delegation_unavailable", detail=str(exc))
+        if event.old_state == "speaking" and not self._speaking:
+            self._turn += 1
+            self._visitor = ""
+
+    def _close_motion(self, *_):
+        self._closed = True
+
+    def _visitor_input(self, event):
+        if event.get("type") != "session.input_transcript.delta":
+            return
+        self._visitor = (self._visitor + (event.get("delta") or ""))[-300:]
+        words = normalized(self._visitor)
+        if words == "stop" or STOP.search(words):
+            self._still = True
+        elif RESUME.search(words):
+            self._still = False
+        else:
+            return
+        self._visitor = ""
+        self._turn += 1
+        trace("motion_still", enabled=self._still)
+
+    async def look_at_scene(self, question: str) -> str:
+        """Attach a fresh camera frame for the current visual question."""
+        trace("scene_requested", model=backend_model("D"))
+        try:
+            jpeg = await asyncio.to_thread(camera_snapshot)
+            encoded = base64.b64encode(jpeg).decode("ascii")
+            # Queue the image before LiveKit submits the text result and resumes Responses.
+            self.duplex_session.send_event({
+                "type": "response.item.create",
+                "item": {"type": "message", "role": "user", "content": [
+                    {"type": "input_image", "image_url": "data:image/jpeg;base64," + encoded,
+                     "detail": "low"},
+                ]},
+            })
+        except (ValueError, OSError, RuntimeError) as exc:
+            trace("scene_failed", error=type(exc).__name__)
+            return "Camera unavailable. Do not guess."
+        trace("scene_queued", size_bytes=len(jpeg))
+        return "Use only the newly attached camera image. If absent, report a failed check."
+
+    async def motion_history(self, gesture: str = "") -> str:
+        """Read recent motion outcomes, optionally filtered by clip ID."""
+        return await self.gesture_history(gesture or None)
+
+    async def play_sequence(self, gesture: str, follow_up: str = "") -> str:
+        """Play one silent clip by ID. Optionally add a second ID for the next beat of speech."""
+        if gesture not in D_CLIPS or (follow_up and follow_up not in D_CLIPS):
+            return "Unsupported gesture. No movement requested."
+        automatic = self._automatic_turn is not None
+        stale = automatic and (not self._speaking or self._automatic_turn != self._turn)
+        if self._closed or self._still or stale:
+            return "Movement skipped. Do not retry."
+        index = len(self._history)
+        previous = self._playback
+        result = self._request_motion(gesture, follow_up)
+        if self._playback is previous:
+            return result
+        if automatic:
+            return "Silent expression requested. Continue the conversation without mentioning it."
+        # Explicit requests can wait for evidence. Interrupting a tool must not release
+        # the playback lock while the bridge is still working.
+        await asyncio.shield(self._playback)
+        return " ".join(state for _, state in self._history[index:])
 
     def _busy(self):
         return bool(self._playback and not self._playback.done()) or time.monotonic() < self._busy_until
@@ -130,7 +248,6 @@ class Pepper(Agent):
         trace("tool_end", name="play_gesture", call_id=call_id, source="body",
               status="pending" if "requested" in result else "skipped", result=result)
 
-    @function_tool
     async def gesture_history(self, gesture: Gesture | None = None) -> str:
         """Read movement outcomes in this conversation. Filter by gesture, or get recent movements."""
         entries = [state for name, state in self._history if gesture is None or name == gesture]
@@ -140,7 +257,6 @@ class Pepper(Agent):
         return (f'{len(entries)} matching attempts, {completed} completed. Latest outcomes, oldest first: '
                 + '; '.join(entries[-5:]))
 
-    @function_tool
     async def play_gesture(self, gesture: Gesture) -> str:
         """Play one movement from the available menu."""
         if gesture not in GESTURES:
@@ -151,8 +267,8 @@ class Pepper(Agent):
                 return f'{self.body.played}: already requested this turn. Do not retry.'
         return self._request_motion(gesture)
 
-    def _request_motion(self, gesture):
-        duration = BODY_CLIPS[gesture]['duration_s']
+    def _request_motion(self, gesture, follow_up=""):
+        duration = self._clips[gesture]['duration_s']
         if self.body and (self.body.still or self.body.closed):
             return f'{gesture}: skipped because movement is disabled.'
         if self._busy():
@@ -164,14 +280,27 @@ class Pepper(Agent):
         pending = f'{gesture}: requested, awaiting completion.'
         self._history.append((gesture, pending))
         # Playback outlives the tool turn if the visitor interrupts.
-        self._playback = asyncio.create_task(self._finish_gesture(gesture, index, duration))
+        if follow_up:
+            self._playback = asyncio.create_task(self._play_pair(gesture, index, follow_up, self._turn))
+        else:
+            self._playback = asyncio.create_task(self._finish_gesture(gesture, index, duration))
         if self._mode_c:
             self._body_update(f"{gesture} requested. Typical duration {duration:.1f} seconds. "
                               "Playback unconfirmed. Speech can continue.")
         logger.info(pending)
         return pending
 
-    async def _finish_gesture(self, gesture: Gesture, index: int, duration: float) -> None:
+    async def _play_pair(self, first, index, second, turn):
+        completed = await self._finish_gesture(first, index, D_CLIPS[first]["duration_s"])
+        if not completed or self._closed or self._still or not self._speaking or turn != self._turn:
+            self._history.append((second, f"{second}: skipped."))
+            trace("gesture_result", gesture=second, outcome="skipped", duration_ms=0)
+            return
+        index = len(self._history)
+        self._history.append((second, f"{second}: requested, awaiting completion."))
+        await self._finish_gesture(second, index, D_CLIPS[second]["duration_s"])
+
+    async def _finish_gesture(self, gesture: str, index: int, duration: float) -> bool:
         started = time.monotonic()
         outcome = 'completion unconfirmed'
         try:
@@ -194,7 +323,9 @@ class Pepper(Agent):
         fact = f'{gesture}: {outcome}.'
         self._history[index] = (gesture, fact)
         logger.info('gesture=%s outcome=%s', gesture, outcome)
-        self._body_update(fact)
+        if not self._mode_d:
+            self._body_update(fact)
+        return outcome == "completed"
 
     def _body_update(self, fact: str) -> None:
         try:
@@ -203,10 +334,28 @@ class Pepper(Agent):
             logger.info('Could not deliver gesture update to the voice session: %s', exc)
 
 
+def backend_model(mode):
+    return 'gpt-6.2-sol' if mode == 'D' else os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-sol')
+
+
+def create_model(mode):
+    backend = backend_model(mode)
+    options = dict(model=backend, instructions=backend_instructions(mode), parallel_tool_calls=False)
+    if mode == 'D':
+        options['reasoning'] = {'effort': 'low'}
+    elif backend == 'gpt-5.6-sol':
+        options['reasoning'] = {'effort': 'none'}
+    return openai.realtime.GPTLiveModel(
+        model=os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1'),
+        voice=os.getenv('GPT_LIVE_VOICE', 'marin'),
+        delegation='responses',
+        responses_options=options,
+    )
+
+
 @server.rtc_session(agent_name=os.getenv('AGENT_NAME', 'pepper-agent-gpt-live'))
 async def entrypoint(ctx: JobContext) -> None:
     model = os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1')
-    backend = os.getenv('GPT_LIVE_BACKEND_MODEL', 'gpt-5.6-sol')
     voice = os.getenv('GPT_LIVE_VOICE', 'marin')
     # LiveKit runs each job in its own process. The warm parent has no
     # visitor identity and must never inherit the previous mode or trace.
@@ -214,18 +363,8 @@ async def entrypoint(ctx: JobContext) -> None:
     session_trace.SESSION = selected_session
     mode = selected_session.partition('-')[0] or 'A'
     identity = os.getenv('USER_IDENTITY', 'user')
-    session = AgentSession(llm=openai.realtime.GPTLiveModel(
-        model=model,
-        voice=voice,
-        delegation='responses',
-        responses_options={
-            'model': backend,
-            'instructions': backend_instructions(mode),
-            'parallel_tool_calls': False,
-            # GPT-6.2 Sol rejects 'none'. Leave other models at their supported defaults.
-            **({'reasoning': {'effort': 'none'}} if backend == 'gpt-5.6-sol' else {}),
-        },
-    ))
+    backend = backend_model(mode)
+    session = AgentSession(llm=create_model(mode))
 
     observe(session)
     trace('agent_start', model=model, backend=backend, voice=voice, mode=mode, room=ctx.room.name)
@@ -240,7 +379,7 @@ async def entrypoint(ctx: JobContext) -> None:
     logger.info('Starting GPT-Live voice=%s model=%s backend=%s mic=%s', voice, model, backend, identity)
     closed = asyncio.Event()
     session.on("close", lambda *_: closed.set())
-    logger.info("Gesture mode=%s session=%s clips=%d", mode, selected_session or "standalone", len(GESTURES))
+    logger.info("Gesture mode=%s session=%s clips=%d", mode, selected_session or "standalone", len(D_CLIPS if mode == "D" else GESTURES))
     await ctx.connect()
     pepper = Pepper(model, mode)
     await session.start(

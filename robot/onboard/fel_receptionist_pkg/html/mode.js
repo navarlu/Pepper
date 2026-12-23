@@ -1,5 +1,7 @@
 (function () {
     var memory, session, request = "", busy = false;
+    var modes = ["A", "B", "C", "D"];
+    function usesPepperMic() { return /^[CD]-/.test(request); }
     var requestKey = "FEL/LLM/Request", readyKey = "FEL/LLM/Ready";
     var connection, previousSample, freshUntil = 0, speechState, missingMic, ready;
     var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
@@ -16,7 +18,7 @@
     }
     function ms(value) { return typeof value === "number" ? Math.round(value) + " ms" : "—"; }
     function showDetails(data) {
-        put("channel", data.channel || (request.charAt(0) === "C" ? "Pepper" : "USB"));
+        put("channel", data.channel || (usesPepperMic() ? "Pepper" : "USB"));
         el("meterFill").style.width = (data.level || 0) + "%";
         put("agentState", data.agent_state || "—");
         put("queue", ms(data.queue_ms));
@@ -32,7 +34,7 @@
         put("detailsFoot", !data.session ? "Waiting for live details…" :
             "Echo cancellation " + (typeof data.aec !== "boolean" ? "—" : data.aec ? "on" : "off") +
             "   ·   Mic drops " + (typeof data.dropped_blocks_total === "number" ? data.dropped_blocks_total : "—") +
-            (request.charAt(0) === "C" ? "   ·   Speaker underruns " + data.underruns : ""));
+            (usesPepperMic() ? "   ·   Speaker underruns " + data.underruns : ""));
     }
     function panel(open) {
         detailsOpen = open;
@@ -83,7 +85,7 @@
         });
     };
     function controls() {
-        el("modeA").disabled = el("modeB").disabled = el("modeC").disabled = !memory || busy;
+        modes.forEach(function (mode) { el("mode" + mode).disabled = !memory || busy; });
         el("end").disabled = !memory || busy;
     }
     function failed() {
@@ -117,9 +119,9 @@
         var value = mode ? mode + "-" + Date.now() + "-" + Math.floor(Math.random()*1000000) : "";
         memory.insertData(requestKey, value).then(function () { render(value); }, failed);
     }
-    el("modeA").onclick = function () { select("A"); };
-    el("modeB").onclick = function () { select("B"); };
-    el("modeC").onclick = function () { select("C"); };
+    modes.forEach(function (mode) {
+        el("mode" + mode).onclick = function () { select(mode); };
+    });
     el("end").onclick = function () { select(""); };
     el("home").onclick = function () {
         if (session) { session.service("ALAutonomousLife").then(function (life) {
@@ -146,7 +148,7 @@
                       unavailable: "Unavailable", unknown: "Awaiting Pi"};
         indicator("speech", labels[state], state === "running" ? "good" :
                   state === "partial" || state === "unavailable" ? "warning" : "");
-        var internal = request.charAt(0) === "C";
+        var internal = usesPepperMic();
         if (freshUntil <= Date.now() || typeof missingMic !== "boolean") {
             indicator("mic", "Awaiting Pi", "");
         } else {

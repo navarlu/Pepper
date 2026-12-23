@@ -28,6 +28,7 @@ CONVERSATION_WORKERS = ("user-client", "audio-bridge")
 SERVICES = ("dispatcher", "tablet-server") + CONVERSATION_WORKERS
 READY_FILE = PROJECT / "services/data/llm-agent-ready"
 MIC_READY = PROJECT / "services/data/pepper-mic-ready"
+PEPPER_MIC_PREFIXES = ("C-", "D-")
 MIC_OVERRIDE = ("-f", str(PROJECT / "docker/docker-compose.pepper-mic.yml"))
 POLL_SEC = 0.3
 RECONNECT_SEC = 1.0
@@ -103,7 +104,7 @@ class ServiceController:
     @staticmethod
     def _compose(*args: str, request: str = "") -> bool:
         try:
-            override = MIC_OVERRIDE if request.startswith("C-") else ()
+            override = MIC_OVERRIDE if request.startswith(PEPPER_MIC_PREFIXES) else ()
             subprocess.run(COMPOSE + override + args, cwd=PROJECT, check=True, timeout=COMPOSE_TIMEOUT_SEC,
                            env={**os.environ, "PEPPER_LLM_SESSION": request})
             return True
@@ -270,7 +271,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     last_focus = focus
                 last_error = None
                 request = ""
-                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABC]-[0-9]{10,16}-[0-9]{1,6}", selected):
+                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABCD]-[0-9]{10,16}-[0-9]{1,6}", selected):
                     request = selected
                 if request != controller._desired:
                     next_status = 0.0
@@ -281,7 +282,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     if time.monotonic() >= next_status:
                         state = speech_status()
                         try:
-                            if request.startswith("C-"):
+                            if request.startswith(PEPPER_MIC_PREFIXES):
                                 missing_mic = not (
                                     time.time() - MIC_READY.stat().st_mtime < 4
                                     and MIC_READY.read_text() == request

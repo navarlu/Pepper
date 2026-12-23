@@ -9,11 +9,41 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "robot/scripts"))
-from ctu_mode_controller import ServiceController
+from ctu_mode_controller import MIC_OVERRIDE, ServiceController
 from tablet_details import Details
+import session_trace
 
 
 class TabletTest(unittest.TestCase):
+    def test_microphone_routing(self):
+        for mode in "ABCD":
+            session = mode + "-1234567890123-4"
+            with self.subTest(mode=mode), patch("ctu_mode_controller.subprocess.run") as run:
+                self.assertTrue(ServiceController._compose("up", "user-client", request=session))
+                self.assertEqual(MIC_OVERRIDE[-1] in run.call_args.args[0], mode in "CD")
+                self.assertEqual(run.call_args.kwargs["env"]["PEPPER_LLM_SESSION"], session)
+
+    def test_mode_d_sequence(self):
+        session = "D-1234567890123-4"
+        with tempfile.TemporaryDirectory() as root, patch.multiple(
+            session_trace, DIRECTORY=Path(root), SESSION=session
+        ):
+            details = Details(Path(root))
+            self.addCleanup(details.close)
+            details._select(session)
+            args = json.dumps({"gesture": "Yes_2", "follow_up": "BodyTalk_4"})
+            session_trace.trace("tool_start", name="play_gesture", call_id="a", arguments=args)
+            session_trace.trace("tool_end", call_id="a", status="done", result="requested")
+            session_trace.trace("gesture_result", gesture="Yes_2", outcome="completed")
+            session_trace.trace("gesture_result", gesture="BodyTalk_4", outcome="cancelled")
+            tools = json.loads(details.snapshot())["tools"]
+            self.assertEqual([(t["gesture"], t["status"]) for t in tools],
+                             [("Yes_2", "completed"), ("BodyTalk_4", "cancelled")])
+            session_trace.trace("tool_start", name="play_gesture", call_id="b", arguments=args)
+            session_trace.trace("tool_end", call_id="b", status="done", result="Skipped because busy")
+            tools = json.loads(details.snapshot())["tools"]
+            self.assertEqual([t["status"] for t in tools], ["skipped", "skipped", "completed"])
+
     def test_details(self):
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root)
