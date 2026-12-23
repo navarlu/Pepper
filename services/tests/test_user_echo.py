@@ -68,6 +68,15 @@ class UserEchoTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(consumed.wait(), 1)
         return track, frame
 
+    async def test_all_tablet_modes_use_the_pepper_array(self):
+        for mode in "CFGH":
+            with self.subTest(mode=mode):
+                client = self.client(mode)
+                client._reset_runtime_state()
+                self.assertIs(client._pepper_echo, self.array.return_value)
+                self.assertIsNone(client._resampler)
+        self.apm.assert_not_called()
+
     async def test_pepper_capture_and_render_share_one_processor(self):
         client = self.client("F")
         processor = self.array.return_value

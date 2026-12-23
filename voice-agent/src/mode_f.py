@@ -1,4 +1,4 @@
-"""Stream silent conversational gestures alongside GPT-Live speech in F and G."""
+"""Stream silent conversational gestures alongside GPT-Live speech in F, G and H."""
 
 import asyncio
 import json
@@ -16,6 +16,17 @@ Only for movement history, a fresh visual check or a staff contact, {handoff}.
 Use the result before making claims. You gesture naturally while talking.
 You cannot perform movements on command, travel or handle objects.
 Respect requests to stay still."""
+
+DIRECT_VOICE = """You're Pepper, a humanoid robot. {facts}
+That's the Faculty of Electrical Engineering at the Czech Technical University
+in Prague. The lab studies how robots learn about their bodies and interact
+with people, including how they sense touch with electronic skin.
+
+Have a warm, natural conversation. Start in Czech and follow the visitor's language.
+Listen when interrupted. Keep replies brief unless asked for a story or more detail.
+Answer directly. Never delegate, promise to check, or narrate movements.
+You have no camera feed or lookup tools. Stick to the facts above for local
+details. If you don't know, say so. Respect requests to stay still."""
 
 BACKEND = """Handle only the visitor's specific request. Pepper speaks to the visitor.
 For questions about past movements check gesture_history. Summarize confirmed
@@ -66,7 +77,7 @@ WAIT = {
 MIN_WAIT = .5  # Coalesce fragments even if the model asks to reconsider immediately.
 DEADLINE = 3.0  # Bound a network decision, never the speech or the physical motion.
 CONTEXT_CHARS = 1000
-MODES = ("F", "G")
+MODES = ("F", "G", "H")
 
 
 def conversational(clips):
@@ -74,11 +85,11 @@ def conversational(clips):
 
 
 def menu(clips, mode):
-    """Keep clip IDs, ordering and eligibility identical in both research conditions."""
+    """H keeps F's complete descriptions. Only G omits the annotations."""
     if mode not in MODES:
         raise ValueError(f"Unknown gesture condition: {mode}")
     return "\n".join(
-        f"{name} — {clip['caption']} {clip['description']}" if mode == "F" else name
+        name if mode == "G" else f"{name} — {clip['caption']} {clip['description']}"
         for name, clip in clips.items()
     )
 

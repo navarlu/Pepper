@@ -1,4 +1,4 @@
-"""Drive Modes F and G with fake Live events, streamed Responses and bridge ACKs."""
+"""Drive Modes F, G and H with fake Live events, streamed Responses and bridge ACKs."""
 
 import asyncio
 import json
@@ -13,7 +13,7 @@ import mode_e_catalog
 class ActiveModeTests(TestCase):
     def test_worker_accepts_only_current_tablet_modes(self):
         self.assertEqual(worker.active_mode(""), "C")
-        for mode in ("C", "F", "G"):
+        for mode in ("C", "F", "G", "H"):
             self.assertEqual(worker.active_mode(f"{mode}-1770000000000-1"), mode)
         for mode in ("A", "B", "D", "E", "unknown"):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
@@ -53,8 +53,7 @@ class Stream:
         yield SimpleNamespace(type="response.completed", response=response)
 
 
-class ModeFTests(IsolatedAsyncioTestCase):
-    MODE = "F"
+class StreamingCase(IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.events = {}
@@ -114,6 +113,10 @@ class ModeFTests(IsolatedAsyncioTestCase):
 
     def inputs(self):
         return [json.loads(call.kwargs["input"]) for call in self.request.call_args_list]
+
+
+class ModeFTests(StreamingCase):
+    MODE = "F"
 
     async def test_waits_for_both_speech_and_words_in_either_order(self):
         self.visitor("Ahoj.")
@@ -463,3 +466,68 @@ class ModeGTests(ModeFTests):
             entries[f"{name} — {saved['short_caption']} {saved['movement_description']}"] = name
         stripped = "\n".join(entries.get(line, line) for line in annotated.motion.menu.split("\n"))
         self.assertEqual(stripped, self.agent.motion.menu)
+
+
+class ModeHTests(StreamingCase):
+    MODE = "H"
+
+    def test_direct_voice_has_local_facts_and_no_question_model_or_tools(self):
+        self.assertFalse(self.tools)
+        self.assertIsNone(worker.backend_instructions("H"))
+        for fact in ("Pepper", "Humanoids Lab", "Matěj Hoffmann", "Karlovo náměstí", "Prague"):
+            self.assertIn(fact, self.agent.instructions)
+        with patch.object(worker.openai.realtime, "GPTLiveModel") as factory:
+            worker.create_model("H")
+            options = factory.call_args.kwargs
+            self.assertEqual(options["delegation"], "client")
+            self.assertNotIn("responses_options", options)
+            for mode in ("C", "F", "G"):
+                worker.create_model(mode)
+                self.assertEqual(factory.call_args.kwargs["delegation"], "responses")
+                self.assertTrue(factory.call_args.kwargs["responses_options"]["instructions"])
+
+    async def test_annotations_and_gesture_choices_match_f(self):
+        f = worker.Pepper(mode="F")
+        f.start_body(Mock())
+        try:
+            self.assertEqual(f.motion.menu, self.agent.motion.menu)
+            self.assertEqual(f.motion.model, self.agent.motion.model)
+            self.assertEqual(len(self.agent.motion.clips), 229)
+            self.assertEqual(f._clips, self.agent._clips)
+        finally:
+            f._close_motion()
+            await f.motion.cleanup
+            self.client.close.reset_mock()
+
+    async def test_unexpected_handoff_during_lab_question_keeps_gestures_running(self):
+        self.visitor("What does the lab study?")
+        self.speech(True)
+        self.transcript("output", "We study")
+        pending = self.agent.motion.pending
+        self.events["delegation_created"](SimpleNamespace(source="model", id="local", mode="client"))
+        self.assertIs(self.agent.motion.pending, pending)
+        self.duplex.append_thinking.assert_called_once()
+        self.assertEqual(self.duplex.append_thinking.call_args.kwargs, {"delegation_id": "local"})
+        self.duplex.append_thinking.reset_mock()
+        await self.drain()
+        self.transcript("output", " how robots learn about their bodies.")
+        await self.drain()
+        self.assertEqual(self.bridge.call_count, 2)
+        self.assertEqual(self.inputs()[-1]["visitor"], "What does the lab study?")
+        self.assertEqual(self.inputs()[-1]["previous"], "We study")
+        self.speech(False)
+
+    async def test_direct_speech_still_respects_stillness(self):
+        self.visitor("Stay still.")
+        self.speech(True)
+        self.transcript("output", "Okay.")
+        self.speech(False)
+        self.assertIsNone(self.reply())
+        self.speech(False)
+        self.request.assert_not_awaited()
+        self.bridge.assert_not_called()
+        self.visitor("You can move again.")
+        self.speech(True)
+        self.transcript("output", "Of course.")
+        await self.drain()
+        self.bridge.assert_called_once()

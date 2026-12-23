@@ -1,4 +1,4 @@
-# The tablet controller adds this file for Modes C, F and G.
+# The tablet controller adds this file for every tablet session.
 services:
   audio-bridge:
     environment:

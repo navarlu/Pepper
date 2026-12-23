@@ -1,8 +1,33 @@
-# Modes F and G · do gesture descriptions help?
+# Modes F, G and H · streaming gestures
 
-Tap **LLM → Mode F** or **Mode G** and wait for the blue circle to pulse. Try a greeting, a longer question and then “What movements did you just make?” Open **Live details** to compare words, tools and outcomes. **End** returns to the picker. Leave room for Pepper's arms.
+Tap **LLM** and choose **Mode F**, **Mode G** or **Mode H** and wait for the blue circle to pulse. Try a greeting and a longer question. In F and G you can also ask “What movements did you just make?” Open **Live details** to compare words, tools and outcomes. **End** returns to the picker. Leave room for Pepper's arms.
 
-## Streaming gestures
+## Mode H
+
+Choose **H** for simple conversation while studying gestures. The
+[voice prompt](../voice-agent/src/mode_f.py) gives Pepper her name, the lab
+location at Karlovo náměstí in Prague, Matěj Hoffmann's name and a short
+description of [the lab's research](https://cyber.felk.cvut.cz/en/research/groups-teams/humanoids/).
+GPT-Live answers directly. The only other model is the same GPT-6.2 Sol
+gesture selector as F, with all 229 annotated conversational clips. H has
+no camera, directory, movement-history or movement-command tools.
+
+In F and G a foreground handoff suppresses gestures for that reply. H uses
+[client delegation](https://developers.openai.com/api/docs/guides/live-delegation/)
+with no question handler that calls a model. If Live emits a handoff, the
+worker sends a fixed private reminder to answer directly and logs `direct_answer`.
+That event leaves the gesture selector running. A visitor can still interrupt
+or ask Pepper to stay still.
+
+On 23 December 2026 two robot-free GPT-Live sessions covered six synthetic
+questions in English and Czech. No question was delegated. The English
+introduction and location answer triggered `Hey_8` and `This_10`. The lab
+explanation triggered `BodyTalk_6` and `Explain_4`. Live declined a camera
+check, and Pepper stayed still when asked in Czech. The simulated bridge
+confirmed eight movements across the six turns. See
+[`simulate_mode_h.py`](../tools/simulate_mode_h.py) to repeat the paid trials.
+
+## Streaming gestures in F and G
 
 The gesture model in **F** receives the ID, short caption and full saved
 `movement_description` for every conversational clip. **G** receives the same

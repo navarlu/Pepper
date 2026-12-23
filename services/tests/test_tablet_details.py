@@ -16,10 +16,10 @@ import session_trace
 
 class TabletTest(unittest.TestCase):
     def test_pepper_focus_and_readiness(self):
-        for mode in "ABCDEFG":
+        for mode in "ABCDEFGH":
             with self.subTest(mode=mode):
                 session = mode + "-1234567890123-4"
-                self._check_readiness(session, session if mode in "CFG" else "")
+                self._check_readiness(session, session if mode in "CFGH" else "")
 
     def _check_readiness(self, session, expected):
         qi, controller, exiting = Mock(), Mock(), Mock()
@@ -38,7 +38,7 @@ class TabletTest(unittest.TestCase):
         self.assertEqual(updates["FEL/LLM/Ready"], expected)
 
     def test_microphone_routing(self):
-        for mode in "CFG":
+        for mode in "CFGH":
             session = mode + "-1234567890123-4"
             with self.subTest(mode=mode), patch("ctu_mode_controller.subprocess.run") as run:
                 self.assertTrue(ServiceController._compose("up", "user-client", request=session))
@@ -54,7 +54,7 @@ class TabletTest(unittest.TestCase):
                 run.assert_not_called()
 
     def test_gesture_sequences(self):
-        for mode in "DEFG":
+        for mode in "DEFGH":
             with self.subTest(mode=mode):
                 self._check_sequence(mode + "-1234567890123-4")
 

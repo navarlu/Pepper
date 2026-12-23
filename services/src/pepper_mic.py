@@ -1,4 +1,4 @@
-"""Modes C, F and G use four synchronous microphone channels on Pepper and one mono track on the Pi."""
+"""Tablet sessions use four synchronous microphone channels on Pepper and one mono track on the Pi."""
 
 import asyncio
 import audioop

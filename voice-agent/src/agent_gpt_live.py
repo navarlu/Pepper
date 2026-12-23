@@ -103,7 +103,9 @@ def active_mode(session_id):
     return mode
 
 
-def backend_instructions(mode: str) -> str:
+def backend_instructions(mode: str) -> str | None:
+    if mode == "H":
+        return None
     if mode in mode_f.MODES:
         return mode_f.BACKEND
     if mode == 'E':
@@ -131,15 +133,19 @@ class Pepper(Agent):
             if mode in mode_f.MODES:
                 self._clips = mode_f.conversational(self._clips)
         if self._mode in BACKEND_GESTURE_MODES:
-            voice = mode_f.VOICE if mode in mode_f.MODES else mode_d_prompts.VOICE
-            instructions = voice.format(handoff=handoff, facts=PEPPER_FACTS)
-            tools = [
-                lookup_person,
-                function_tool(self.look_at_scene),
-                function_tool(self.motion_history, name="gesture_history"),
-            ]
-            if mode not in mode_f.MODES:
-                tools.append(function_tool(self.play_sequence, name="play_gesture"))
+            if mode == "H":
+                instructions = mode_f.DIRECT_VOICE.format(facts=PEPPER_FACTS)
+                tools = []
+            else:
+                voice = mode_f.VOICE if mode in mode_f.MODES else mode_d_prompts.VOICE
+                instructions = voice.format(handoff=handoff, facts=PEPPER_FACTS)
+                tools = [
+                    lookup_person,
+                    function_tool(self.look_at_scene),
+                    function_tool(self.motion_history, name="gesture_history"),
+                ]
+                if mode not in mode_f.MODES:
+                    tools.append(function_tool(self.play_sequence, name="play_gesture"))
             self._still = self._closed = self._speaking = False
             self._visitor = ""
             self._turn = 0
@@ -167,7 +173,8 @@ class Pepper(Agent):
                                             self._expression_context, self._play_expression, trace)
             session.on("user_state_changed", self._user_state)
             session.on("agent_state_changed", self._speech_state)
-            self.duplex_session.on("delegation_created", self._delegated)
+            self.duplex_session.on("delegation_created",
+                                   self._answer_locally if self._mode == "H" else self._delegated)
             session.on("close", self._close_motion)
             self.duplex_session.on("openai_server_event_received", self._visitor_input)
             trace("gesture_policy", version="streaming-v2" if self.motion else "backend-v1",
@@ -186,6 +193,20 @@ class Pepper(Agent):
                 self.motion.visitor = ""
             self._animate_reply = True
             self._turn += 1
+
+    def _answer_locally(self, event):
+        # Client mode has no question backend. Suppress any automatic "let me
+        # check" acknowledgment without taking ownership of the gesture stream.
+        if self._closed:
+            return
+        try:
+            self.duplex_session.append_thinking(
+                "No lookup is running. Answer directly from what you know or say you're unsure.",
+                delegation_id=event.id,
+            )
+            trace("direct_answer", delegation_id=event.id)
+        except (RuntimeError, llm.RealtimeError) as exc:
+            trace("direct_answer_failed", delegation_id=event.id, detail=str(exc)[:160])
 
     def _delegated(self, event):
         # A foreground task already owns this turn, including its spoken result.
@@ -443,6 +464,11 @@ def backend_model(mode):
 
 
 def create_model(mode):
+    voice = dict(model=os.getenv("GPT_LIVE_MODEL", "gpt-live-1.1"),
+                 voice=os.getenv("GPT_LIVE_VOICE", "marin"))
+    if mode == "H":
+        # The default target is Responses, even if the agent has no tools.
+        return openai.realtime.GPTLiveModel(**voice, delegation="client")
     backend = backend_model(mode)
     options = dict(model=backend, instructions=backend_instructions(mode), parallel_tool_calls=False)
     if mode in BACKEND_GESTURE_MODES:
@@ -450,9 +476,7 @@ def create_model(mode):
     elif backend == 'gpt-5.6-sol':
         options['reasoning'] = {'effort': 'none'}
     return openai.realtime.GPTLiveModel(
-        model=os.getenv('GPT_LIVE_MODEL', 'gpt-live-1.1'),
-        voice=os.getenv('GPT_LIVE_VOICE', 'marin'),
-        delegation='responses',
+        **voice, delegation='responses',
         responses_options=options,
     )
 
@@ -467,7 +491,7 @@ async def entrypoint(ctx: JobContext) -> None:
     session_trace.SESSION = selected_session
     mode = active_mode(selected_session)
     identity = os.getenv('USER_IDENTITY', 'user')
-    backend = backend_model(mode)
+    backend = None if mode == "H" else backend_model(mode)
     session = AgentSession(llm=create_model(mode))
 
     observe(session)

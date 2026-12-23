@@ -8,7 +8,7 @@ import time
 log = logging.getLogger("ctu-mode.details")
 KEY = "FEL/LLM/Details"
 READ_LIMIT = 65536
-SEQUENCE_PREFIXES = ("D-", "E-", "F-", "G-")
+SEQUENCE_PREFIXES = ("D-", "E-", "F-", "G-", "H-")
 
 
 class Details:

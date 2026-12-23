@@ -38,7 +38,7 @@ from config import (
     USER_MIC_RMS_THRESHOLD,
     USER_MIC_SAMPLE_RATE,
 )
-from session_trace import trace
+from session_trace import TABLET_PREFIXES, trace
 from session import SessionWatcher, is_agent_participant
 
 ROOT_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
@@ -78,7 +78,7 @@ class UserAudioClient:
     def __init__(self) -> None:
         _load_root_env()
         self.session_id = os.getenv("PEPPER_LLM_SESSION", "")
-        self.internal = self.session_id.startswith(("C-", "F-", "G-"))
+        self.internal = self.session_id.startswith(TABLET_PREFIXES)
         self._meter = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self._meter.setblocking(False)
         self._token_watcher = SessionWatcher("user")

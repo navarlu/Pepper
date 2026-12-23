@@ -9,6 +9,7 @@ import time
 
 DIRECTORY = Path(__file__).resolve().parents[1] / "data/conversations"
 SESSION = os.getenv("PEPPER_LLM_SESSION", "")
+TABLET_PREFIXES = ("C-", "F-", "G-", "H-")
 log = logging.getLogger("pepper.trace")
 
 
@@ -19,7 +20,7 @@ def trace(event, **fields):
         log.info("%s", line)
         return
     # Keep historical session IDs valid for diagnostics, independent of the picker.
-    if not re.fullmatch(r"[ABCDEFG]-[0-9]{10,16}-[0-9]{1,6}", SESSION):
+    if not re.fullmatch(r"[ABCDEFGH]-[0-9]{10,16}-[0-9]{1,6}", SESSION):
         log.warning("Invalid tablet session ID, skipping trace")
         return
     try:

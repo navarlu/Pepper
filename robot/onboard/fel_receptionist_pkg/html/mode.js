@@ -1,6 +1,6 @@
 (function () {
     var memory, session, request = "", busy = false;
-    var modes = ["C", "F", "G"];
+    var modes = ["C", "F", "G", "H"];
     var requestKey = "FEL/LLM/Request", readyKey = "FEL/LLM/Ready";
     var connection, previousSample, freshUntil = 0, speechState, missingMic, ready;
     var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
@@ -94,7 +94,7 @@
     }
     function render(value) {
         // A tablet reload can find a retired mode in ALMemory.
-        request = typeof value === "string" && /^[CFG]-[0-9]{10,16}-[0-9]{1,6}$/.test(value) ? value : "";
+        request = typeof value === "string" && /^[CFGH]-[0-9]{10,16}-[0-9]{1,6}$/.test(value) ? value : "";
         panel(false);
         // A page reload can restore an active conversation, but diagnostics
         // should always require a fresh tap.

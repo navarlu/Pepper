@@ -1,8 +1,8 @@
 # Pepper GPT Live receptionist
 
 GPT Live 1.1 hears the visitor through LiveKit and streams its reply to Pepper’s speakers.
-Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. She can gesture,
-look through the camera on request and check FEL staff contact details.
+Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. She can gesture while talking.
+Modes C, F and G also support camera checks and FEL staff contact lookup.
 
 ## Use Pepper’s CTU menu
 
@@ -13,10 +13,11 @@ Tap **LLM** on either CTU home page. Choose a mode and wait for the blue circle 
 | [C](docs/mode-c.md) | Original baseline with its own gesture controller and a small set of clips. |
 | [F](docs/mode-f.md) | The gesture model sees each clip’s name, short caption and full movement description. |
 | [G](docs/mode-f.md) | The gesture model sees only the clip names. |
+| [H](docs/mode-f.md#mode-h) | GPT-Live answers directly. The gesture model uses the same full descriptions as F. |
 
-F and G use the same voice, model, tools and playback rules. During speech
+F, G and H share a streaming gesture selector. During speech
 the gesture model sees new words and can choose a movement or decide how long
-to wait. There is no gesture count per reply. Both modes use only the 229 silent
+to wait. There is no gesture count per reply. All three use only the 229 silent
 conversational clips. Movement commands are disabled. The voice receives no
 automatic movement receipts. Say “Zůstaň v klidu”
 to pause new gestures and “Můžeš se zase hýbat” to resume.
@@ -39,7 +40,7 @@ controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
 
-### Pepper microphones in all three tablet modes
+### Pepper microphones in all tablet modes
 
 The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH.
 It matches the agent’s audio track to the raw front-right mic to estimate playback
@@ -69,7 +70,7 @@ The picker reports Pepper ready only after the current session publishes audio.
 Each mode limits the LiveKit source queue to 120 ms and buffers up to twelve
 20 ms blocks before it. If the Pi falls behind, the oldest pending blocks
 are dropped to keep speech current. The speaker bridge opens SSH during
-startup. In all three modes it sends continuous 40 ms μ-law frames, including pauses
+startup. In every tablet mode it sends continuous 40 ms μ-law frames, including pauses
 and quiet endings. It primes each new SSH connection with 120 ms of silence
 and requests a 90 ms PulseAudio buffer. The extra lead absorbs Wi-Fi jitter
 at the cost of some playback delay. It does not accumulate per reply.
@@ -78,7 +79,7 @@ at the cost of some playback delay. It does not accumulate per reply.
 
 In any mode, tap **Live details** under **End** to see the latest
 completed transcripts, speaking state, recent tools, mic level, queue and
-model response gap. All three modes also show the selected Pepper mic and speaker
+model response gap. All tablet modes also show the selected Pepper mic and speaker
 underruns. The gap measures model speech onset, before speaker playback.
 The panel polls every 400 ms while open. **Hide details** clears the screen
 and stops polling. Each conversation starts with details hidden. Anyone
@@ -172,8 +173,8 @@ Each seven-second take goes to OpenAI for transcription once per selected mic. A
 
 The worker defaults to `gpt-live-1.1` and the `marin` voice. Mode C uses `gpt-5.6-sol`
 with reasoning disabled for delegated tools. Mode C independently uses
-`gpt-6.2-sol` for spontaneous gestures. Modes F and G fix their backend at `gpt-6.2-sol`
-with low reasoning effort. Backend overrides apply only to Mode C. The corresponding settings are `GPT_LIVE_MODEL`,
+`gpt-6.2-sol` for spontaneous gestures. Modes F, G and H use `gpt-6.2-sol`
+with low reasoning effort for gestures. H has no question backend or voice tools. Backend overrides apply only to Mode C. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)
 
