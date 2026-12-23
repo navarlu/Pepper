@@ -2,28 +2,63 @@
 
 Tap **LLM → Mode F** or **Mode G** and wait for the blue circle to pulse. Try a greeting, a longer question and then “What movements did you just make?” Open **Live details** to compare words, tools and outcomes. **End** returns to the picker. Leave room for Pepper's arms.
 
-**The only intentional difference between F and G is the text beside each gesture ID.** Both backend prompts use this distinction. The voice prompt stays the same.
+## Streaming gestures
 
-| Where | F | G |
-|---|---|---|
-| Automatic selection | 229 IDs, each with the saved short caption and full `movement_description` | The same 229 IDs alone |
-| Explicit tasks | All 346 silent IDs with the same annotations | The same 346 IDs alone |
-| GPT-Live voice | No gesture list | No gesture list |
+The gesture model in **F** receives the ID, short caption and full saved
+`movement_description` for every conversational clip. **G** receives the same
+IDs in the same order, without annotations. Both use the same 229 silent clips
+and the same GPT-6.2 Sol settings. The 117 clips reserved for explicit requests
+remain in the [catalogue](../voice-agent/src/mode_e_catalog.py) and are disabled
+in these modes. Mode C keeps its original controller.
 
-The [prompts and tool schema](../voice-agent/src/mode_f.py) share one implementation. The [offline comparison](../voice-agent/tests/test_mode_f.py) checks every row against the original [annotations](../tools/animation_metadata/data/metadata/). Removing just the two annotation fields and their separator from F produces G in the same order. Neither prompt includes a separate duration column. The worker uses the same measured durations and eligibility rules for playback in both modes. The names themselves can carry meaning, so G still has clues such as `Explain` or `Happy`.
+- GPT-Live speaks normally. It can delegate movement history, camera checks
+  and staff lookup. It has no movement tool or gesture list.
+- The [worker](../voice-agent/src/agent_gpt_live.py) collects the live output
+  transcript. Selection starts once speech and the first words are both present.
+  Each [decision](../voice-agent/src/mode_f.py) sees the visitor's words, earlier
+  speech, fresh speech, the three latest completed gestures and the time since
+  the last one ended. The earlier and fresh text windows each retain up to 1,000
+  characters.
+- The model chooses `play_gesture(gesture)` or `wait_for_speech(seconds)`.
+  A wait collects more words for the chosen interval, with a 0.5 second minimum
+  to avoid polling on single fragments. New words are required for another
+  decision. Speech proceeds independently. There is no gesture quota per reply.
+- Each decision uses a separate [streamed Responses request](https://developers.openai.com/api/docs/guides/function-calling/#streaming).
+  A complete, validated function call can start motion immediately. Partial
+  arguments cannot trigger playback. A decision times out after three seconds.
+  During playback the worker collects words and waits for the bridge to finish
+  before choosing again. It never queues a list of future gestures.
+- A new visitor turn, foreground delegation, speech ending or session closure
+  cancels outstanding decisions. A clip already sent to Pepper can finish.
+  “Stay still” or “Zůstaň v klidu” pauses movement across turns. “You can move
+  again” or “Můžeš se zase hýbat” resumes it.
 
-## How the conversation works
+## Streaming simulation on 23 December 2026
 
-In [the Mode E trials](silent-gestures.md), a gesture tool result sometimes prompted a second spoken answer about the movement. In F and G, spontaneous gesture results stay outside the voice conversation.
+A real selector in each mode received the same 33.6-second English answer
+about giving a first science talk. The [replay](../tools/simulate_mode_f.py)
+supplied words at speech speed and simulated each movement for its catalogue
+duration. Neither run had overlap, invalid IDs or starts outside speech.
 
-- **GPT-Live 1.1** answers directly, follows the visitor's language and yields the turn. It can delegate explicit tasks.
-- **Automatic expression** starts when the first reply words arrive, with audio onset as a fallback. A separate GPT-6.2 Sol request with low reasoning effort sees the latest visitor words, the opening of Pepper's reply and up to three recently completed IDs. It can skip, select one clip, or select two in speaking order using `play_gesture`. The model chooses from meaning and tone without a phrase-to-clip table.
-- **Explicit tasks** go to GPT-6.2 Sol with the same reasoning effort. The four tools are `play_gesture`, `gesture_history`, `look_at_scene` and `lookup_person`. These results can inform a spoken reply. The 117 request-only clips play alone.
-- **Playback** checks both IDs, prevents overlap and records actual bridge outcomes. A second clip requires a confirmed first clip, continued speech and an unchanged turn. See the [catalogue filters](../voice-agent/src/mode_e_catalog.py) and [worker](../voice-agent/src/agent_gpt_live.py).
+| Mode | Decisions | Model-chosen waits | Gesture starts after speech onset | Reported input tokens across decisions |
+|---|---:|---:|---|---:|
+| F | 13 | 8 | 2.52 s BodyTalk_11, 8.05 s Explain_8, 20.29 s CalmDown_6, 28.56 s Yes_3, 33.29 s Listening_7 | 286,451 |
+| G | 13 | 10 | 2.80 s CountOne_1, 8.12 s Choice_1, 25.18 s CalmDown_1 | 20,901 |
 
-Speech never waits for automatic selection. Only a choice that arrives during the same spoken reply can start a gesture. A short reply can finish without movement. The selection deadline is three seconds with no retry. A new visitor turn, foreground delegation, speech ending or closing the session cancels pending selection. “Stay still” or “Zůstaň v klidu” pauses new movements across turns. “You can move again” or “Můžeš se zase hýbat” resumes them. A clip already sent to Pepper can finish.
+Both runs reported zero cached tokens. Repeated decisions increase input
+usage, especially in F. A separate interruption at 12.5 seconds in G stopped
+a pending wait with no further starts. In GPT-Live audio simulations, F used
+two gestures in a Czech explanation, then checked history without another
+movement. G used one gesture in a shorter English explanation.
 
-## Simulation on 23 December 2026
+These are individual trials. No robot moved. Naturalness and physical timing
+still need evaluation with people. A gesture can finish after speech ends,
+as happened with the last F clip.
+
+## Earlier comparison with the two-clip limit
+
+The results below describe the previous implementation at revision `92b23a8`.
+That version allowed movement requests and saw only the opening of a reply.
 
 The [24-turn timeline](mode-f-g-trials.csv) includes spoken replies, selected tools, start times and playback outcomes. All ten synthetic voice sessions completed. All 19 simulated clips started during speech and finished successfully, nine in F and ten in G. Each mode handled an explicit wave, recognized the simulated red camera frame and asked for clarification when the test directory had no match. Explicit tasks can still elicit an acknowledgment and a spoken result.
 
@@ -42,7 +77,7 @@ Both modes also completed two gestures during the same Czech explanation. F star
 
 ### Identical visitor and reply text
 
-The [fixed replay](../tools/simulate_mode_f.py) bypasses voice generation and sends each selector the exact same visitor text and opening words with empty movement history. These are choices only. Playback is disabled.
+The earlier fixed replay sent each selector identical visitor text and opening words with empty movement history. Playback was disabled.
 
 | Visitor | Reply opening | F | G |
 |---|---|---|---|
@@ -56,13 +91,19 @@ Across the five paired inputs, the automatic request used 21,865–21,883 input 
 
 These small samples show that annotations changed the choices. To evaluate naturalness, use the same prompts across both modes, alternate which mode runs first and have raters score gesture fit and timing without seeing the mode label. Record missing or late gestures separately. Simulated playback cannot measure physical motion, audio delay at the robot or visitor preference.
 
-## Reproduce the comparison
+## Run the streaming comparison
 
-The first command runs ten fresh sessions with synthetic visitor speech, alternating which condition goes first. The harness replaces the robot bridge, camera and directory with timed playback, a red image and an empty directory. The second runs only the five paired text cases. Both use paid OpenAI calls. Neither opens an audio device or connects to Pepper.
+The first command runs ten fresh sessions with synthetic visitor speech, alternating which condition goes first. The harness replaces the robot bridge, camera and directory with timed playback, a red image and an empty directory. The second replays the same 33.6-second reply in both modes. To test interruption, replace `s.fixed_replay()` with `s.replay('G', interrupt_at=12.5)`. Both use paid OpenAI calls. Neither opens an audio device or connects to Pepper.
 
 ```bash
 uv run --with-requirements voice-agent/requirements-gpt-live.txt python tools/simulate_mode_f.py
 PYTHONPATH=tools uv run --with-requirements voice-agent/requirements-gpt-live.txt python -c "import asyncio, simulate_mode_f as s; asyncio.run(s.fixed_replay())"
 ```
 
-Each `sim_summary` lists spoken text, calls and gesture starts. In a private [tablet session log](../README.md#inspect-a-conversation), `motion_request` marks selection and `motion_selection` records latency and token usage when available. A `tool_start` with `source=isolated` shows the chosen IDs. `tool_end` indicates acceptance or rejection. Only `gesture_result` records playback. `motion_skip` and `motion_failed` explain missing gestures.
+In the [tablet session log](../README.md#inspect-a-conversation) look for
+`gesture_policy` version `streaming-v2`. Each `motion_request` starts a decision.
+`motion_wait` records a deliberate pause. `motion_selection` records final latency
+and token usage. A `tool_start` with `source=isolated` shows the chosen ID.
+`tool_end` indicates acceptance or rejection. Only `gesture_result` records
+playback. `motion_cancelled` shows whether a wait, playback check or selection
+ended with the turn. `motion_skip` and `motion_failed` explain other outcomes.

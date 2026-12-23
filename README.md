@@ -14,9 +14,11 @@ Tap **LLM** on either CTU home page. Choose a mode and wait for the blue circle 
 | [F](docs/mode-f.md) | The gesture model sees each clip’s name, short caption and full movement description. |
 | [G](docs/mode-f.md) | The gesture model sees only the clip names. |
 
-F and G use the same voice, model, tools and playback rules. Both offer 229
-silent clips for spontaneous expression and 117 more for explicit requests.
-The voice receives no automatic movement receipts. Say “Zůstaň v klidu”
+F and G use the same voice, model, tools and playback rules. During speech
+the gesture model sees new words and can choose a movement or decide how long
+to wait. There is no gesture count per reply. Both modes use only the 229 silent
+conversational clips. Movement commands are disabled. The voice receives no
+automatic movement receipts. Say “Zůstaň v klidu”
 to pause new gestures and “Můžeš se zase hýbat” to resume.
 [Modes A, B, D and E are archived](archive/llm-modes/README.md).
 

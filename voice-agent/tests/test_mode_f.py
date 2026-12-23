@@ -1,4 +1,4 @@
-"""Drive Modes F and G with the same fake Live events, Responses calls and bridge ACKs."""
+"""Drive Modes F and G with fake Live events, streamed Responses and bridge ACKs."""
 
 import asyncio
 import json
@@ -20,10 +20,37 @@ class ActiveModeTests(TestCase):
                 worker.active_mode(f"{mode}-1770000000000-1")
 
 
-def selection(gesture="Yes_2", follow_up=""):
-    call = SimpleNamespace(type="function_call", name="play_gesture", call_id="test-call",
-                           arguments=json.dumps(dict(gesture=gesture, follow_up=follow_up)))
-    return SimpleNamespace(status="completed", output=[call])
+def selection(gesture="Yes_2", **overrides):
+    fields = dict(type="function_call", status="completed", name="play_gesture",
+                  call_id=f"call-{gesture}", arguments=json.dumps({"gesture": gesture}))
+    return SimpleNamespace(type="response.output_item.done", item=SimpleNamespace(**(fields | overrides)))
+
+
+def wait_for_speech(seconds):
+    return selection(name="wait_for_speech", arguments=json.dumps({"seconds": seconds}))
+
+
+class Stream:
+    """Yield zero or more events, optionally pausing between items and the terminal event."""
+
+    def __init__(self, *events):
+        self.events = events
+        self.closed = False
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        self.closed = True
+
+    async def __aiter__(self):
+        for event in self.events:
+            if callable(event):
+                await event()
+            else:
+                yield event
+        response = SimpleNamespace(status="completed", usage=None)
+        yield SimpleNamespace(type="response.completed", response=response)
 
 
 class ModeFTests(IsolatedAsyncioTestCase):
@@ -39,7 +66,7 @@ class ModeFTests(IsolatedAsyncioTestCase):
                                        return_value=self.duplex))
         self.client = AsyncMock()
         self.request = self.client.responses.create
-        self.request.return_value = selection()
+        self.request.return_value = Stream(selection())
         self.enterContext(patch("mode_f.AsyncOpenAI", return_value=self.client))
         self.bridge = self.enterContext(patch.object(worker, "post_animation", side_effect=self.complete))
         self.clips = mode_e_catalog.load(worker.CATALOG_PATH)
@@ -51,6 +78,9 @@ class ModeFTests(IsolatedAsyncioTestCase):
         self.events["close"]()
         await self.agent.motion.cleanup
         self.client.close.assert_awaited_once()
+        self.duplex.delegate.assert_not_called()
+        self.duplex.append_thinking.assert_not_called()
+        self.duplex.send_event.assert_not_called()
 
     def complete(self, name, *, wait_seconds):
         self.assertEqual(wait_seconds, self.clips[name]["duration_s"])
@@ -76,161 +106,314 @@ class ModeFTests(IsolatedAsyncioTestCase):
         self.transcript("output", " rozumím ti.")
         return self.agent.motion.pending
 
-    def assert_private(self):
-        self.duplex.delegate.assert_not_called()
-        self.duplex.append_thinking.assert_not_called()
-        self.duplex.send_event.assert_not_called()
+    async def drain(self):
+        if self.agent.motion.pending is not None:
+            await asyncio.wait_for(self.agent.motion.pending, 3)
+        if self.agent._playback is not None:
+            await asyncio.wait_for(asyncio.shield(self.agent._playback), 3)
 
-    async def test_result_before_speech_is_discarded_without_retry(self):
-        self.visitor("Rozumíš mi?")
-        self.transcript("output", "Ano,")
-        await self.agent.motion.pending
-        self.request.assert_awaited_once()
-        self.assertIsNone(self.agent._playback)
+    def inputs(self):
+        return [json.loads(call.kwargs["input"]) for call in self.request.call_args_list]
+
+    async def test_waits_for_both_speech_and_words_in_either_order(self):
+        self.visitor("Ahoj.")
+        self.transcript("output", "Ahoj!")
+        self.assertIsNone(self.agent.motion.pending)
         self.speech(True)
-        self.transcript("output", " rozumím ti.")
-        await self.agent.motion.pending
-        self.request.assert_awaited_once()
-        self.bridge.assert_not_called()
-        self.assert_private()
-
-    async def test_speech_can_start_selection_with_late_or_missing_transcript(self):
-        for opening in ("Ano, rozumím ti.", ""):
-            with self.subTest(opening=opening):
-                self.visitor("Rozumíš mi?")
-                self.speech(True)
-                pending = self.agent.motion.pending
-                await asyncio.sleep(0)
-                if opening:
-                    self.transcript("output", opening)
-                await pending
-                await self.agent._playback
-                data = json.loads(self.request.call_args.kwargs["input"])
-                self.assertEqual(data["visitor"], "Rozumíš mi?")
-                self.assertEqual(data["reply_start"], opening)
-                self.speech(False)
-        self.assertEqual(self.request.await_count, 2)
-        self.assertEqual(self.bridge.call_count, 2)
-        self.assert_private()
-
-    async def test_only_conversational_clips_are_offered_for_spontaneous_motion(self):
-        self.assertEqual(set(self.tools), {"play_gesture", "gesture_history", "look_at_scene",
-                                          "lookup_person"})
-        self.request.return_value = SimpleNamespace(status="completed", output=[])
-        await self.reply()
-        menu = set(self.request.call_args.kwargs["instructions"].splitlines())
-        foreground = set(worker.backend_instructions(self.MODE).splitlines())
-        for name, clip in self.clips.items():
-            self.assertNotIn(name, self.agent.instructions)
-            annotated = f"{name} — {clip['caption']} {clip['description']}"
-            expected, other = (annotated, name) if self.MODE == "F" else (name, annotated)
-            self.assertTrue(expected in foreground, name)
-            self.assertEqual(expected in menu, clip["automatic"], name)
-            self.assertFalse(other in foreground or other in menu, name)
-        self.assertIsNone(self.agent._playback)
-        self.bridge.assert_not_called()
-        self.assert_private()
-
-    async def test_private_selection_uses_both_transcripts_and_plays_in_order(self):
-        self.request.return_value = selection("Yes_2", "SeeSomething_6")
-        await self.reply()
-        await self.agent._playback
-        self.assertEqual([call.args[0] for call in self.bridge.call_args_list],
-                         ["Yes_2", "SeeSomething_6"])
-        self.assertIn("2 completed", await self.tools["gesture_history"]())
+        await self.drain()
         self.speech(False)
+        self.visitor("Co děláš?")
         self.speech(True)
+        self.assertIsNone(self.agent.motion.pending)
         self.request.assert_awaited_once()
+        self.transcript("output", "Poslouchám tě.")
+        await self.drain()
+        self.assertEqual([x["new_words"] for x in self.inputs()], ["Ahoj!", "Poslouchám tě."])
+        self.assertEqual(self.bridge.call_count, 2)
+
+    async def test_only_conversational_clips_and_no_foreground_movement_tool(self):
+        self.assertEqual(set(self.tools), {"gesture_history", "look_at_scene", "lookup_person"})
+        self.assertEqual(set(self.agent._clips), {n for n, c in self.clips.items() if c["automatic"]})
+        self.assertEqual(len(self.agent._clips), 229)
+        self.request.return_value = Stream()
+        self.reply()
+        await self.drain()
         opts = self.request.call_args.kwargs
         self.assertEqual(opts["model"], "gpt-6.2-sol")
         self.assertEqual(opts["reasoning"], {"effort": "low"})
+        self.assertTrue(opts["stream"])
         self.assertFalse(opts["store"])
         self.assertFalse(opts["parallel_tool_calls"])
-        self.assertEqual([tool["name"] for tool in opts["tools"]], ["play_gesture"])
-        self.assertEqual(json.loads(opts["input"]), {
-            "visitor": "Rozumíš mi?", "reply_start": "Ano, rozumím ti.", "recent": [],
-        })
-        self.assert_private()
+        self.assertEqual(opts["tool_choice"], "required")
+        schemas = {tool["name"]: set(tool["parameters"]["properties"]) for tool in opts["tools"]}
+        self.assertEqual(schemas, {"play_gesture": {"gesture"}, "wait_for_speech": {"seconds"}})
+        menu = set(opts["instructions"].splitlines())
+        foreground = worker.backend_instructions(self.MODE)
+        for name, clip in self.clips.items():
+            self.assertNotIn(name, self.agent.instructions)
+            self.assertNotIn(name, foreground)
+            annotated = f"{name} — {clip['caption']} {clip['description']}"
+            expected, other = (annotated, name) if self.MODE == "F" else (name, annotated)
+            self.assertEqual(expected in menu, clip["automatic"], name)
+            self.assertNotIn(other, menu)
+        self.bridge.assert_not_called()
 
-    async def test_explicit_task_owns_turn_and_can_play_request_only_clip(self):
-        self.visitor("Please bow.")
+    async def test_dispatches_complete_item_before_stream_finishes(self):
+        started = asyncio.Event()
+        end = asyncio.Event()
+        loop = asyncio.get_running_loop()
+
+        def play(name, *, wait_seconds):
+            loop.call_soon_threadsafe(started.set)
+            return self.complete(name, wait_seconds=wait_seconds)
+
+        self.bridge.side_effect = play
+        stream = Stream(SimpleNamespace(type="response.function_call_arguments.delta",
+                                        delta='{"gesture":"Me_4"}'),
+                        selection(), end.wait, selection())
+        self.request.return_value = stream
+        self.reply()
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            self.assertEqual(self.bridge.call_args.args[0], "Yes_2")
+        finally:
+            end.set()
+        await self.drain()
+        self.assertTrue(stream.closed)
+        self.bridge.assert_called_once()
+        self.assertIn("1 matching attempts", await self.tools["gesture_history"]())
+
+    async def test_long_reply_can_use_three_gestures_and_leave_a_beat_still(self):
+        self.request.side_effect = [Stream(selection()), Stream(), Stream(selection("Me_4")),
+                                    Stream(selection("Explain_7"))]
+        self.reply()
+        await self.drain()
+        self.request.assert_awaited_once()
+        self.assertEqual(self.inputs()[0], {
+            "visitor": "Rozumíš mi?", "previous": "", "new_words": "Ano, rozumím ti.", "recent": [],
+            "seconds_since_gesture": None,
+        })
+        for words in (" Na chvíli se zamyslím.", " Jsem Pepper.", " Takhle to funguje."):
+            self.transcript("output", words)
+            await self.drain()
+            data = self.inputs()[-1]
+            self.assertEqual(data["new_words"].strip(), words.strip())
+            self.assertIn("rozumím", data["previous"])
+        self.assertEqual(self.inputs()[-1]["recent"], ["Yes_2", "Me_4"])
+        self.assertGreaterEqual(self.inputs()[-1]["seconds_since_gesture"], 0)
+        self.assertEqual(self.request.await_count, 4)
+        self.assertEqual([call.args[0] for call in self.bridge.call_args_list],
+                         ["Yes_2", "Me_4", "Explain_7"])
+        self.assertIn("3 completed", await self.tools["gesture_history"]())
+
+    async def test_next_segment_after_pause_uses_new_words_and_same_question(self):
+        self.request.side_effect = [Stream(), Stream(selection())]
+        self.visitor("Tell me a joke.")
+        self.speech(True)
+        self.transcript("output", "Why did the robot go on a diet?")
+        await self.drain()
+        self.speech(False)
+        self.transcript("output", "It had too many bytes.")
+        self.request.assert_awaited_once()
+        self.speech(True)
+        await self.drain()
+        self.assertEqual(self.request.await_count, 2)
+        self.assertEqual(self.inputs()[-1]["visitor"], "Tell me a joke.")
+        self.assertEqual(self.inputs()[-1]["new_words"], "It had too many bytes.")
+        self.bridge.assert_called_once()
+
+    async def test_foreground_task_does_not_animate_or_leak_into_next_turn(self):
+        self.visitor("What was your last gesture?")
         self.events["delegation_created"](SimpleNamespace(source="model"))
         self.speech(True)
-        self.assertIsNone(self.agent.motion.pending)
-        self.assertIn("completed", await self.tools["play_gesture"]("BowShort_1"))
-        self.assertIn("1 completed", await self.tools["gesture_history"]("BowShort_1"))
-        self.bridge.assert_called_once()
+        self.transcript("output", "I waved.")
+        self.speech(False)
         self.request.assert_not_awaited()
-        self.assert_private()
+        self.reply()
+        await self.drain()
+        self.assertEqual(self.inputs()[0]["visitor"], "Rozumíš mi?")
+        self.assertEqual(self.inputs()[0]["new_words"], "Ano, rozumím ti.")
 
-    async def test_invalid_or_incomplete_selection_is_silent(self):
-        malformed = selection()
-        malformed.output[0].arguments = "{"
-        incomplete = selection()
-        incomplete.status = "incomplete"
-        wrong_tool = selection()
-        wrong_tool.output[0].name = "look_at_scene"
-        multiple = selection()
-        multiple.output.append(selection().output[0])
-        for result in (malformed, incomplete, wrong_tool, multiple, selection("Yes_2", None),
-                       selection("BowShort_1"), selection("Yes_2", "BowShort_1"),
-                       selection("bad/path"), selection("AirGuitar_1"), TimeoutError()):
+    def hold_playback(self):
+        started = asyncio.Event()
+        release = asyncio.Event()
+        finish = self.agent._finish_gesture
+
+        async def hold(*args):
+            started.set()
+            await release.wait()
+            return await finish(*args)
+
+        self.enterContext(patch.object(self.agent, "_finish_gesture", new=hold))
+        return started, release
+
+    async def test_coalesces_new_words_while_bridge_busy_without_overlapping(self):
+        started, release = self.hold_playback()
+        self.request.side_effect = [Stream(selection()), Stream(selection("Me_4"))]
+        self.reply()
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            for delta in (" Dále", " vám povím", " o sobě."):
+                self.transcript("output", delta)
+                await asyncio.sleep(0)
+            self.request.assert_awaited_once()
+            self.assertTrue(self.agent._busy())
+        finally:
+            release.set()
+        await self.drain()
+        self.assertEqual(self.inputs()[-1]["new_words"].strip(), "Dále vám povím o sobě.")
+        self.assertEqual([call.args[0] for call in self.bridge.call_args_list], ["Yes_2", "Me_4"])
+
+    async def test_coalesces_new_words_while_selection_is_in_flight(self):
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def deciding():
+            started.set()
+            await release.wait()
+
+        self.request.side_effect = [Stream(deciding), Stream(selection())]
+        task = self.reply()
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            self.transcript("output", " Začneme")
+            self.transcript("output", " spolu.")
+            await asyncio.sleep(0)
+            self.assertIs(task, self.agent.motion.pending)
+            self.request.assert_awaited_once()
+        finally:
+            release.set()
+        await self.drain()
+        self.assertEqual(self.request.await_count, 2)
+        self.assertEqual(self.inputs()[-1]["new_words"].strip(), "Začneme spolu.")
+        self.bridge.assert_called_once()
+
+    async def test_model_chosen_pause_coalesces_new_words_then_reconsiders(self):
+        decisions = []
+        first = asyncio.Event()
+
+        async def choose(**kwargs):
+            decisions.append(asyncio.get_running_loop().time())
+            first.set()
+            return Stream(wait_for_speech(1.5) if len(decisions) == 1 else selection())
+
+        self.request.side_effect = choose
+        self.reply()
+        await asyncio.wait_for(first.wait(), 2)
+        self.transcript("output", " Mám")
+        await asyncio.sleep(.05)
+        self.transcript("output", " nápad.")
+        await asyncio.sleep(.05)
+        self.request.assert_awaited_once()
+        self.bridge.assert_not_called()
+        await self.drain()
+        self.assertEqual(len(decisions), 2)
+        self.assertGreaterEqual(decisions[1] - decisions[0], 1.45)
+        self.assertEqual(self.inputs()[-1]["new_words"].strip(), "Mám nápad.")
+        self.assertIsNone(self.inputs()[-1]["seconds_since_gesture"])
+        self.bridge.assert_called_once()
+
+    async def test_interruption_cancels_wait_and_drops_old_words(self):
+        self.request.side_effect = [Stream(wait_for_speech(1.5)), Stream(selection())]
+        # With no more words there should be no polling or sleeping worker.
+        await asyncio.wait_for(self.reply(), .5)
+        self.request.assert_awaited_once()
+        self.transcript("output", " Old words.")
+        waiting = self.agent.motion.pending
+        await asyncio.sleep(0)
+        self.assertFalse(waiting.done())
+        self.visitor("How about now?")
+        self.speech(False)
+        await asyncio.wait_for(asyncio.gather(waiting, return_exceptions=True), .5)
+        self.request.assert_awaited_once()
+        self.bridge.assert_not_called()
+        self.speech(True)
+        self.transcript("output", "Now is fine.")
+        await self.drain()
+        self.assertEqual(self.inputs()[-1]["new_words"], "Now is fine.")
+        self.bridge.assert_called_once()
+
+    async def test_invalid_partial_and_request_only_selections_are_silent(self):
+        for result in (Stream(selection(arguments="{")), Stream(selection(status="incomplete")),
+                       Stream(selection(name="look_at_scene")), Stream(selection(None)),
+                       Stream(selection(arguments='{"gesture":"Yes_2","follow_up":"Me_4"}')),
+                       Stream(selection("BowShort_1")), Stream(selection("bad/path")),
+                       Stream(selection("AirGuitar_1")),
+                       Stream(SimpleNamespace(type="response.failed"), selection()), TimeoutError()):
             with self.subTest(result=result):
                 self.request.side_effect = [result]
-                await self.reply()
+                self.reply()
+                await self.drain()
                 self.assertIsNone(self.agent._playback)
                 self.speech(False)
         self.bridge.assert_not_called()
-        self.assert_private()
 
-    async def test_cancel_pending_decisions_even_if_api_returns_a_late_result(self):
+    async def test_late_stream_after_cancellation_cannot_move(self):
         started = asyncio.Event()
 
-        async def late_response(**kwargs):
+        async def slow():
             started.set()
             try:
                 await asyncio.Event().wait()
             except asyncio.CancelledError:
-                return selection()
+                # Model a stream that still yields its final buffered event.
+                return
 
-        self.request.side_effect = late_response
-        for reason in ("foreground", "speech_end", "interruption", "close"):
+        for reason in ("foreground", "speech_end", "interruption", "stillness", "reconnect", "close"):
             with self.subTest(reason=reason):
                 started.clear()
+                stream = Stream(slow, selection())
+                self.request.return_value = stream
                 task = self.reply()
-                await asyncio.wait_for(started.wait(), 1)
+                await asyncio.wait_for(started.wait(), 2)
                 if reason == "foreground":
                     self.events["delegation_created"](SimpleNamespace(source="model"))
                 elif reason == "speech_end":
                     self.speech(False)
                 elif reason == "interruption":
                     self.visitor("Actually, wait.")
+                elif reason == "stillness":
+                    self.transcript("input", " Stop moving.")
+                elif reason == "reconnect":
+                    self.events["openai_server_event_received"]({"type": "session.started"})
                 else:
                     self.events["close"]()
                 self.assertTrue(task.cancelling())
-                await task
+                await asyncio.gather(task, return_exceptions=True)
+                self.assertTrue(stream.closed)
                 self.assertIsNone(self.agent._playback)
                 if reason not in ("speech_end", "close"):
                     self.speech(False)
+                if reason == "stillness":
+                    self.visitor("Move again.")
+                    self.speech(True)
+                    self.speech(False)
         self.bridge.assert_not_called()
-        self.assert_private()
 
-    async def test_interruption_drops_follow_up_without_cancelling_first_clip(self):
-        self.request.return_value = selection("Yes_2", "SeeSomething_6")
-        await self.reply()
-        self.visitor("One more thing.")
-        await self.agent._playback
+    async def test_interruption_drops_fresh_words_without_cancelling_inflight_playback(self):
+        started, release = self.hold_playback()
+        self.reply()
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            self.transcript("output", " A ještě něco.")
+            await asyncio.sleep(0)
+            self.visitor("One more thing.")
+            self.transcript("output", " Stale fragment.")
+            self.speech(False)
+            self.assertTrue(self.agent._busy())
+        finally:
+            release.set()
+        await self.drain()
+        self.request.assert_awaited_once()
         self.bridge.assert_called_once()
-        self.assertIn("1 completed", await self.tools["gesture_history"]("Yes_2"))
-        self.speech(False)
-        self.request.return_value = SimpleNamespace(status="completed", output=[])
+        self.request.return_value = Stream()
         self.transcript("output", "Go ahead.")
         self.speech(True)
-        await self.agent.motion.pending
-        self.assertEqual(json.loads(self.request.call_args.kwargs["input"]), {
-            "visitor": "One more thing.", "reply_start": "Go ahead.", "recent": ["Yes_2"],
-        })
-        self.assert_private()
+        await self.drain()
+        data = self.inputs()[-1]
+        self.assertEqual(data["visitor"], "One more thing.")
+        self.assertEqual(data["previous"], "")
+        self.assertEqual(data["new_words"], "Go ahead.")
+        self.assertEqual(data["recent"], ["Yes_2"])
 
     async def test_stillness_latches_across_replies_until_resume(self):
         self.visitor("Zůstaň v ")
@@ -243,27 +426,25 @@ class ModeFTests(IsolatedAsyncioTestCase):
         self.visitor("Můžeš se zase hýbat.")
         self.speech(True)
         self.speech(False)
-        await self.reply()
-        await self.agent._playback
+        self.reply()
+        await self.drain()
         self.bridge.assert_called_once()
-        self.assert_private()
 
-    async def test_unconfirmed_motion_prevents_follow_up_and_preserves_history(self):
-        self.request.return_value = selection("Yes_2", "SeeSomething_6")
+    async def test_unconfirmed_motion_preserves_bridge_lock_and_history(self):
         self.bridge.side_effect = TimeoutError()
-        await self.reply()
-        await self.agent._playback
+        self.reply()
+        await self.drain()
+        self.transcript("output", " A ještě něco.")
+        await self.drain()
         self.bridge.assert_called_once()
         self.assertTrue(self.agent._busy())
         self.assertIn("0 completed", await self.tools["gesture_history"]())
-        self.assert_private()
 
 
 class ModeGTests(ModeFTests):
     MODE = "G"
 
     async def test_only_saved_annotations_differ_between_modes(self):
-        # Compare actual worker prompts against the source files, including order and headings.
         with (patch.object(worker.Pepper, "duplex_session", new_callable=PropertyMock, return_value=Mock()),
               patch("mode_f.AsyncOpenAI", return_value=AsyncMock())):
             annotated = worker.Pepper(mode="F")
@@ -271,15 +452,14 @@ class ModeGTests(ModeFTests):
             annotated._close_motion()
             await annotated.motion.cleanup
         self.assertEqual(annotated.instructions, self.agent.instructions)
+        self.assertEqual(worker.backend_instructions("F"), worker.backend_instructions("G"))
         self.assertEqual(annotated.motion.model, self.agent.motion.model)
         self.assertIs(type(annotated.motion), type(self.agent.motion))
 
         entries = {}
-        for name in self.clips:
+        for name in self.agent._clips:
             source = worker.CATALOG_PATH.with_name("metadata") / f"{name}.json"
             saved = json.loads(source.read_text(encoding="utf-8"))
             entries[f"{name} — {saved['short_caption']} {saved['movement_description']}"] = name
-        for full, bare in ((annotated.motion.menu, self.agent.motion.menu),
-                           (worker.backend_instructions("F"), worker.backend_instructions("G"))):
-            stripped = "\n".join(entries.get(line, line) for line in full.split("\n"))
-            self.assertEqual(stripped, bare)
+        stripped = "\n".join(entries.get(line, line) for line in annotated.motion.menu.split("\n"))
+        self.assertEqual(stripped, self.agent.motion.menu)

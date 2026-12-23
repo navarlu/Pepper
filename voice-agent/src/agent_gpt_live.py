@@ -105,7 +105,7 @@ def active_mode(session_id):
 
 def backend_instructions(mode: str) -> str:
     if mode in mode_f.MODES:
-        return mode_f.backend(mode_e_catalog.load(CATALOG_PATH), mode)
+        return mode_f.BACKEND
     if mode == 'E':
         return mode_e_catalog.backend(mode_e_catalog.load(CATALOG_PATH))
     if mode == 'D':
@@ -128,15 +128,18 @@ class Pepper(Agent):
         self.motion = None
         if mode in ("E", *mode_f.MODES):
             self._clips = mode_e_catalog.load(CATALOG_PATH)
+            if mode in mode_f.MODES:
+                self._clips = mode_f.conversational(self._clips)
         if self._mode in BACKEND_GESTURE_MODES:
             voice = mode_f.VOICE if mode in mode_f.MODES else mode_d_prompts.VOICE
             instructions = voice.format(handoff=handoff, facts=PEPPER_FACTS)
             tools = [
                 lookup_person,
                 function_tool(self.look_at_scene),
-                function_tool(self.play_sequence, name="play_gesture"),
                 function_tool(self.motion_history, name="gesture_history"),
             ]
+            if mode not in mode_f.MODES:
+                tools.append(function_tool(self.play_sequence, name="play_gesture"))
             self._still = self._closed = self._speaking = False
             self._visitor = ""
             self._turn = 0
@@ -154,19 +157,20 @@ class Pepper(Agent):
         self._history: list[tuple[str, str]] = []
         self._playback: asyncio.Task | None = None
         self._busy_until = 0.0
+        self._last_gesture_end = None
         self.body = None
 
     def start_body(self, session):
         if self._mode in BACKEND_GESTURE_MODES:
             if self._mode in mode_f.MODES:
                 self.motion = mode_f.Motion(self._clips, self._mode, backend_model(self._mode),
-                                            self._sequence, trace)
+                                            self._expression_context, self._play_expression, trace)
             session.on("user_state_changed", self._user_state)
             session.on("agent_state_changed", self._speech_state)
             self.duplex_session.on("delegation_created", self._delegated)
             session.on("close", self._close_motion)
             self.duplex_session.on("openai_server_event_received", self._visitor_input)
-            trace("gesture_policy", version="isolated-v1" if self.motion else "backend-v1",
+            trace("gesture_policy", version="streaming-v2" if self.motion else "backend-v1",
                   mode=self._mode, clips=len(self._clips),
                   automatic_clips=sum(c.get("automatic", True) for c in self._clips.values()),
                   model=backend_model(self._mode))
@@ -179,8 +183,7 @@ class Pepper(Agent):
         if event.new_state == "speaking":
             if self.motion:
                 self.motion.cancel()
-                if self._speaking:
-                    self._visitor = ""
+                self.motion.visitor = ""
             self._animate_reply = True
             self._turn += 1
 
@@ -189,30 +192,55 @@ class Pepper(Agent):
         self._animate_reply = False
         if self.motion:
             self.motion.cancel()
+            self._visitor = self.motion.visitor = ""
             self._turn += 1
         if event.source == "model":
             self._automatic_turn = None
 
     def _speech_state(self, event):
         self._speaking = event.new_state == "speaking"
+        if self.motion:
+            if self._speaking and self._animate_reply and not self._still and not self._closed:
+                # A pause can split one answer into multiple speaking segments.
+                self.motion.start(self._turn, self._visitor or self.motion.visitor)
+                self._visitor = ""
+            elif event.old_state == "speaking" and not self._speaking:
+                if self.motion.turn is not None or not self._animate_reply or self._still:
+                    self._visitor = ""
+                self.motion.cancel()
+                self._turn += 1
+            return
         if self._speaking and self._animate_reply:
             self._start_expression()
         if event.old_state == "speaking" and not self._speaking:
-            if self.motion:
-                self.motion.cancel()
-                if self._animate_reply:  # A visitor has already begun the next turn.
-                    return
             self._turn += 1
             self._visitor = ""
 
+    async def _expression_context(self):
+        if self._playback and not self._playback.done():
+            # A visitor can interrupt speech but cannot revoke a bridge request.
+            if not await asyncio.shield(self._playback):
+                return None
+        if self._busy():
+            return None
+        recent = [name for name, state in self._history if state.endswith(": completed.")]
+        elapsed = (round(time.monotonic() - self._last_gesture_end, 1)
+                   if self._last_gesture_end is not None else None)
+        return dict(recent=recent[-3:], seconds_since_gesture=elapsed)
+
+    def _play_expression(self, gesture, turn) -> bool:
+        if (self._closed or self._still or not self._speaking or turn != self._turn
+                or gesture not in self._clips):
+            return False
+        previous = self._playback
+        self._request_motion(gesture)
+        return self._playback is not previous
+
     def _start_expression(self):
+        # Archived D/E presets delegate through the voice session.
         self._animate_reply = False
         if self._still or self._closed or self._busy():
             trace("motion_skip", reason="disabled" if self._still or self._closed else "busy")
-            return
-        if self.motion:
-            recent = [name for name, state in self._history if state.endswith(": completed.")]
-            self.motion.start(self._turn, self._visitor, recent[-3:])
             return
         try:
             self._automatic_turn = self._turn
@@ -227,13 +255,18 @@ class Pepper(Agent):
             self.motion.close()
 
     def _visitor_input(self, event):
+        if self.motion and event.get("type") == "session.started":
+            self.motion.cancel()
+            self._animate_reply = False
+            self._visitor = self.motion.visitor = ""
+            self._turn += 1
+            return
         if self.motion and event.get("type") == "session.output_transcript.delta":
-            self.motion.opening = (self.motion.opening + (event.get("delta") or ""))[:200]
-            # Live transcripts often lead playout by a few hundred milliseconds.
-            # Start selecting early, but _sequence still requires active speech.
-            if (self._animate_reply and not self._speaking and self._visitor.strip()
-                    and any(c.isalnum() for c in self.motion.opening)):
-                self._start_expression()
+            # Ignore trailing words of an interrupted segment until playout ends.
+            if (self._animate_reply and not self._still and not self._closed
+                    and (not self._speaking or self.motion.turn is not None)):
+                self.motion.feed(event.get("delta") or "")
+            return
         if event.get("type") != "session.input_transcript.delta":
             return
         self._visitor = (self._visitor + (event.get("delta") or ""))[-300:]
@@ -279,10 +312,12 @@ class Pepper(Agent):
         return await self._sequence(gesture, follow_up, automatic_turn=self._automatic_turn)
 
     async def _sequence(self, gesture, follow_up, *, automatic_turn):
+        if self._mode in mode_f.MODES:
+            return "Movements on command are disabled."
         if gesture not in self._clips or (follow_up and follow_up not in self._clips):
             return "Unsupported gesture. No movement requested."
         automatic = automatic_turn is not None
-        if self._mode in ("E", *mode_f.MODES):
+        if self._mode == "E":
             if (automatic or follow_up) and not self._clips[gesture]["automatic"]:
                 return "Movement skipped. This clip requires an explicit request and plays alone."
             if follow_up and not self._clips[follow_up]["automatic"]:
@@ -385,6 +420,8 @@ class Pepper(Agent):
             logger.warning('gesture=%s bridge error: %s', gesture, exc)
         if outcome == 'completion unconfirmed':
             self._busy_until = time.monotonic() + duration
+        elif outcome == 'completed' and self.motion:
+            self._last_gesture_end = time.monotonic()
         trace('gesture_result', gesture=gesture, outcome=outcome,
               duration_ms=round((time.monotonic() - started) * 1000))
         fact = f'{gesture}: {outcome}.'
