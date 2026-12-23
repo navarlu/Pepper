@@ -28,7 +28,7 @@ CONVERSATION_WORKERS = ("user-client", "audio-bridge")
 SERVICES = ("dispatcher", "tablet-server") + CONVERSATION_WORKERS
 READY_FILE = PROJECT / "services/data/llm-agent-ready"
 MIC_READY = PROJECT / "services/data/pepper-mic-ready"
-PEPPER_MIC_PREFIXES = ("C-", "D-", "E-")
+TABLET_REQUEST = re.compile(r"[CFG]-[0-9]{10,16}-[0-9]{1,6}")
 MIC_OVERRIDE = ("-f", str(PROJECT / "docker/docker-compose.pepper-mic.yml"))
 POLL_SEC = 0.3
 RECONNECT_SEC = 1.0
@@ -103,8 +103,11 @@ class ServiceController:
 
     @staticmethod
     def _compose(*args: str, request: str = "") -> bool:
+        if request and not TABLET_REQUEST.fullmatch(request):
+            log.warning("Ignoring unsupported tablet request: %r", request)
+            return False
         try:
-            override = MIC_OVERRIDE if request.startswith(PEPPER_MIC_PREFIXES) else ()
+            override = MIC_OVERRIDE if request else ()
             subprocess.run(COMPOSE + override + args, cwd=PROJECT, check=True, timeout=COMPOSE_TIMEOUT_SEC,
                            env={**os.environ, "PEPPER_LLM_SESSION": request})
             return True
@@ -271,7 +274,7 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     last_focus = focus
                 last_error = None
                 request = ""
-                if focus == FOCUS and isinstance(selected, str) and re.fullmatch(r"[ABCDE]-[0-9]{10,16}-[0-9]{1,6}", selected):
+                if focus == FOCUS and isinstance(selected, str) and TABLET_REQUEST.fullmatch(selected):
                     request = selected
                 if request != controller._desired:
                     next_status = 0.0
@@ -282,13 +285,10 @@ def observe_focus(url: str, controller: ServiceController, exiting: threading.Ev
                     if time.monotonic() >= next_status:
                         state = speech_status()
                         try:
-                            if request.startswith(PEPPER_MIC_PREFIXES):
-                                missing_mic = not (
-                                    time.time() - MIC_READY.stat().st_mtime < 4
-                                    and MIC_READY.read_text() == request
-                                )
-                            else:
-                                missing_mic = "capture" not in Path("/proc/asound/pcm").read_text()
+                            missing_mic = bool(request) and not (
+                                time.time() - MIC_READY.stat().st_mtime < 4
+                                and MIC_READY.read_text() == request
+                            )
                         except FileNotFoundError:
                             missing_mic = True
                         sample = json.dumps([time.monotonic_ns(), state, missing_mic])

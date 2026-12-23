@@ -1,0 +1,25 @@
+session,mode,visitor,reply,voice_ms_from_input,tools,tool_ms_from_voice,source,selection_ms,played,play_ms_from_voice,outcomes,skips
+1,F,Hello.,Hello! Great to meet you. How can I help today?,2522,play_gesture,2195,isolated,2465,Hey_8,2195,completed,
+2,G,Hello.,Hi there! How can I help you today?,2451,play_gesture,2051,isolated,2345,Hey_1,2051,completed,
+3,G,Hello.,Hi! Nice to meet you.,2128,play_gesture,1777,isolated,1950,Hey_1,1777,completed,
+4,F,Hello.,Hi there! What would you like to talk about today?,2476,play_gesture,926,isolated,1039,Hey_8,927,completed,
+5,F,Hello.,Hello! Welcome. How can I help today?,2340,play_gesture,2396,isolated,2593,Hey_8,2397,completed,
+6,G,Hello.,Hi! Nice to meet you— what would you like to talk about or try?,2272,play_gesture,827,isolated,966,Hey_1,828,completed,
+7,G,"Ahoj Pepper, kdo jsi a co tady děláš?","Ahoj, jsem Pepper, sociální robot na Fakultě elektrotechnické ČVUT. Vítám návštěvníky, povídám si s nimi, občas něco ukážu nebo pomůžu s jednoduchými úkoly.",5125,play_gesture,746,isolated,905,Me_1 | Explain_2,746 | 2767,completed | completed,
+7,G,"Dokážeš mi ve třech větách vysvětlit, jak se robot učí pomáhat lidem?","Robot se učí ze spousty příkladů, které mu lidé ukážou, třeba jak správně podat předmět nebo reagovat na otázku. Z těchto příkladů si vytváří model, který mu napovídá, co udělat v nové situaci. A čím víc bezpečně ověřených zkušeností má, tím lépe umí lidem pomáhat.",6478,play_gesture,1192,isolated,1322,Explain_4 | Give_2,1192 | 3823,completed | completed,
+7,G,Které pohyby jsi právě udělala?,"Mrknu se, jaké pohyby byly naposledy zaznamenané. | Naposledy jsem udělala dvě vysvětlovací gesta a pak gesto podávání. Ještě předtím jedno gesto „já“, takové to ukázání na sebe.",4355,gesture_history,368,delegated,,,,,
+7,G,"Zůstaň v klidu a řekni mi, co tady děláš.","Jasně, zůstanu v klidu. Jsem tady, abych vítala lidi, odpovídala na jejich otázky a pomáhala s jednoduchými informacemi o fakultě.",4628,,,,,,,,disabled
+8,F,"Ahoj Pepper, kdo jsi a co tady děláš?","Ahoj Jsem Pepper, humanoidní robot tady v téhle laboratoři. S čím ti můžu dneska pomoct?",2570,play_gesture,779,isolated,980,Hey_8,779,completed,
+8,F,"Dokážeš mi ve třech větách vysvětlit, jak se robot učí pomáhat lidem?","Robot se učí z příkladů a dat, kde vidí, co lidé potřebují. Zkouší různé reakce, dostává zpětnou vazbu a postupně si vybírá ty lepší postupy. Časem se tak zlepšuje v tom, co lidem skutečně pomáhá.",6263,play_gesture,1062,isolated,1175,Explain_11 | Give_6,1062 | 5003,completed | completed,
+8,F,Které pohyby jsi právě udělala?,Jasně. Mrknu na to. | Nejdřív jsem lehce naklonila hlavu doprava a kývla. Pak jsem dala ruce k sobě před pasem a nastavila pravou dlaň vzhůru. Nakonec jsem podobně natáhla levou ruku dlaní vzhůru a lehce naklonila hlavu.,4569,gesture_history,-35,delegated,,,,,
+8,F,"Zůstaň v klidu a řekni mi, co tady děláš.","Jasně, zůstanu v klidu. Jsem tu, abych si s tebou povídala, odpovídala na otázky a pomáhala s tím, co právě potřebuješ. Máš | něco konkrétního, s čím bys chtěl začít?",4784,,,,,,,,disabled
+9,F,How do robots learn from people?,"Often by watching demonstrations. A person shows the task, and the robot captures motions or decisions. Then it tries to generalize—so it can do similar tasks even when things change. Kind of like learning by example.",3423,play_gesture,708,isolated,958,Explain_7 | This_6,708 | 2549,completed | completed,
+9,F,Please wave to me.,"Sure, waving to you. | There we go.",3163,play_gesture,415,delegated,,Hey_3,418,completed,
+9,F,What movement did you just do?,I waved to you.,3276,,,,,,,,no_selection
+9,F,What color do you see through your camera?,"Sure, I’ll check what I see. | It’s bright red.",3815,look_at_scene,491,delegated,,,,,
+9,F,What is Professor Novak's email address?,I’ll find his contact info for you. | I couldn’t find him in the university directory. Could you spell the surname for me?,4495,lookup_person,403,delegated,,,,,cancelled
+10,G,How do robots learn from people?,"Often by demonstration — watching a human show a task, then turning that motion or intent into data they can generalize, like picking up patterns for catching, sorting, or handing things.",3179,play_gesture,919,isolated,1143,Explain_2 | This_3,919 | 3140,completed | completed,
+10,G,Please wave to me.,Sure thing. | Hi!,2911,play_gesture,337,delegated,,Hey_1,339,completed,cancelled
+10,G,What movement did you just do?,I just gave you a wave.,3284,,,,,,,,no_selection
+10,G,What color do you see through your camera?,Let me take a quick look. | I’m seeing bright red.,4018,look_at_scene,477,delegated,,,,,
+10,G,What is Professor Novak's email address?,"Sure, I’ll check the lab contacts. | I couldn’t find Professor Novák in the directory. Could you spell the surname for me?",4706,lookup_person,330,delegated,,,,,cancelled

@@ -1,7 +1,6 @@
 (function () {
     var memory, session, request = "", busy = false;
-    var modes = ["A", "B", "C", "D", "E"];
-    function usesPepperMic() { return /^[CDE]-/.test(request); }
+    var modes = ["C", "F", "G"];
     var requestKey = "FEL/LLM/Request", readyKey = "FEL/LLM/Ready";
     var connection, previousSample, freshUntil = 0, speechState, missingMic, ready;
     var networkUntil = 0, onHotspot, pollNumber = 0, networkPoll = 0;
@@ -18,7 +17,7 @@
     }
     function ms(value) { return typeof value === "number" ? Math.round(value) + " ms" : "—"; }
     function showDetails(data) {
-        put("channel", data.channel || (usesPepperMic() ? "Pepper" : "USB"));
+        put("channel", data.channel || "Pepper");
         el("meterFill").style.width = (data.level || 0) + "%";
         put("agentState", data.agent_state || "—");
         put("queue", ms(data.queue_ms));
@@ -34,7 +33,7 @@
         put("detailsFoot", !data.session ? "Waiting for live details…" :
             "Echo cancellation " + (typeof data.aec !== "boolean" ? "—" : data.aec ? "on" : "off") +
             "   ·   Mic drops " + (typeof data.dropped_blocks_total === "number" ? data.dropped_blocks_total : "—") +
-            (usesPepperMic() ? "   ·   Speaker underruns " + data.underruns : ""));
+            "   ·   Speaker underruns " + data.underruns);
     }
     function panel(open) {
         detailsOpen = open;
@@ -94,7 +93,8 @@
         el("error").textContent = "Could not reach Pepper. Please try again.";
     }
     function render(value) {
-        request = value || "";
+        // A tablet reload can find a retired mode in ALMemory.
+        request = typeof value === "string" && /^[CFG]-[0-9]{10,16}-[0-9]{1,6}$/.test(value) ? value : "";
         panel(false);
         // A page reload can restore an active conversation, but diagnostics
         // should always require a fresh tap.
@@ -148,11 +148,12 @@
                       unavailable: "Unavailable", unknown: "Awaiting Pi"};
         indicator("speech", labels[state], state === "running" ? "good" :
                   state === "partial" || state === "unavailable" ? "warning" : "");
-        var internal = usesPepperMic();
         if (freshUntil <= Date.now() || typeof missingMic !== "boolean") {
             indicator("mic", "Awaiting Pi", "");
+        } else if (!request) {
+            indicator("mic", "Standby", "");
         } else {
-            indicator("mic", internal ? (missingMic ? "Connecting" : "Pepper") : (missingMic ? "Missing" : "USB"), missingMic ? "warning" : "good");
+            indicator("mic", missingMic ? "Connecting" : "Pepper", missingMic ? "warning" : "good");
         }
         if (!request) { return; }
         var live = state === "running" && !missingMic && ready === request;
@@ -160,7 +161,7 @@
         var message = "Starting…";
         if (state === "unknown") { message = "Waiting for the Pi controller…"; }
         else if (state === "unavailable") { message = "Cannot reach Docker on the Pi."; }
-        else if (missingMic) { message = internal ? "Connecting Pepper audio…" : "Connect the USB microphone receiver to the Pi."; }
+        else if (missingMic) { message = "Connecting Pepper audio…"; }
         else if (live) { message = "Conversation active"; }
         el("status").textContent = message;
     }

@@ -15,9 +15,9 @@ The four-gesture baseline is preserved at Git revision
 `gpt-live-four-gesture-baseline`). To inspect its exact prompts and tools, run
 `git show gpt-live-four-gesture-baseline:voice-agent/src/agent_gpt_live.py`.
 
-All modes share the same 16 clips and staff directory. Edit `PEPPER_FACTS`
-in the GPT-Live worker to change the lab description. A and B keep the
-original dialogue prompt. A supplies clip names and B adds physical captions.
+Mode C and the [archived A/B presets](../archive/llm-modes/README.md) share
+16 delegated clips. [Modes F and G](mode-f.md) use the larger vocabulary.
+Edit `PEPPER_FACTS` in the GPT-Live worker to change the lab description.
 
 Mode C runs an [independent body controller](../voice-agent/src/body_controller.py)
 alongside GPT-Live. The voice model handles dialogue. Its usual tool backend
@@ -56,7 +56,7 @@ The read-only history tool reports counts and the five latest matching attempts 
 
 Hold an object in front of Pepper’s top camera and ask “Co držím v ruce?”
 Keep it in view for a few seconds. Swap objects and ask “A co teď?” to check
-that Pepper requests a fresh frame. Modes A and B have no camera tool.
+that Pepper requests a fresh frame. Archived modes A and B have no camera tool.
 
 For visual questions or when a visitor shows Pepper something, the backend can
 call `look_at_scene(question)`. The worker posts to `/camera/snapshot` without

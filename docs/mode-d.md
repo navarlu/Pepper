@@ -1,5 +1,7 @@
 # Mode D · GPT-Live and one backend
 
+> Archived on 23 December 2026. The original picker and worker are in the [research archive](../archive/llm-modes/README.md). See the [current F/G comparison](mode-f.md).
+
 Mode D gives GPT-Live the conversation and GPT-6.2 Sol the four tools. **The backend chooses the gestures.** It receives physical descriptions and durations for 19 silent clips. No code maps words or topics to clip IDs. The only transcript rules control stillness and resume.
 
 [Voice and backend prompts, speech cue and clip list](../voice-agent/src/mode_d_prompts.py) · [Worker and tool implementations](../voice-agent/src/agent_gpt_live.py) · [Mode C baseline](mode-c.md)

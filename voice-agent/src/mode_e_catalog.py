@@ -1,4 +1,4 @@
-"""Mode E uses the recorded annotations with Mode D's voice and tool backend."""
+"""Shared silent clip catalogue for Modes E, F and G."""
 
 from functools import cache
 import json
@@ -10,7 +10,7 @@ MAX_AUTOMATIC_SECONDS = 5.0
 
 @cache
 def load(catalog_path):
-    """Read the detailed files only for E. Keep the published catalog as the allowlist."""
+    """Read the detailed files only for E, F and G. Keep the published catalog as the allowlist."""
     clips = {}
     for clip in json.loads(catalog_path.read_text(encoding="utf-8")):
         if clip["has_sound"]:

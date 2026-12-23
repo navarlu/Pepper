@@ -1,5 +1,7 @@
 # Mode E · expanded gesture vocabulary
 
+> Archived on 23 December 2026. The original picker and worker are in the [research archive](../archive/llm-modes/README.md). See the [current F/G comparison](mode-f.md).
+
 Select **LLM → Mode E**. D remains available for comparison. Both modes use the same GPT-Live voice prompt, GPT-6.2 Sol backend with low reasoning effort, four tools, and [speech-onset handoff](mode-d.md). Only the delegated backend receives the movement descriptions.
 
 ## Which gestures are available?

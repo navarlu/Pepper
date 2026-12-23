@@ -1,25 +1,26 @@
 # Pepper GPT Live receptionist
 
-Use the Pi’s USB microphone in Modes A and B or Pepper’s internal microphones in Modes C, D and E. GPT Live 1.1 hears
-the visitor through LiveKit and streams its reply to Pepper’s speakers. Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. During conversation
-she delegates body movement to a Responses backend, which can also look up a
-FEL staff member’s work phone, email or office through the university directory.
+GPT Live 1.1 hears the visitor through LiveKit and streams its reply to Pepper’s speakers.
+Pepper speaks as a robot in Matěj Hoffmann’s Humanoids Lab. She can gesture,
+look through the camera on request and check FEL staff contact details.
 
 ## Use Pepper’s CTU menu
 
-Tap **LLM** on either CTU home page, then choose **A**, **B**, **C**, **D** or **E**.
-Modes A through C offer the backend the same 16 silent movements. Mode A lists clip names.
-Modes B and C add each clip’s generated caption. Mode C also uses an
-[independent body controller](docs/gpt-live-gestures.md#how-pepper-uses-this)
-with six additional silent clips. Say “Zůstaň v klidu” to pause new gestures
-and “Můžeš se zase hýbat” to resume. Mode C also offers
-[on-demand camera vision](docs/gpt-live-gestures.md#mode-c-camera).
-[Mode D](docs/mode-d.md) uses one backend for both gestures and visual checks.
-It can select two successive movements in one call. It supports the same
-stillness commands as C. [Mode E](docs/mode-e.md) expands D’s 19 gestures to
-346 silent clips with their recorded descriptions. The backend can use 229
-during ordinary speech and the others for explicit requests.
-Standalone sessions use Mode A. The worker receives
+Tap **LLM** on either CTU home page. Choose a mode and wait for the blue circle to pulse.
+
+| Mode | How Pepper gestures |
+|---|---|
+| [C](docs/mode-c.md) | Original baseline with its own gesture controller and a small set of clips. |
+| [F](docs/mode-f.md) | The gesture model sees each clip’s name, short caption and full movement description. |
+| [G](docs/mode-f.md) | The gesture model sees only the clip names. |
+
+F and G use the same voice, model, tools and playback rules. Both offer 229
+silent clips for spontaneous expression and 117 more for explicit requests.
+The voice receives no automatic movement receipts. Say “Zůstaň v klidu”
+to pause new gestures and “Můžeš se zase hýbat” to resume.
+[Modes A, B, D and E are archived](archive/llm-modes/README.md).
+
+Standalone sessions default to Mode C. The worker receives
 the mode and unique session ID in LiveKit dispatch metadata. The blue
 circle pulses when the voice agent is ready. **End** returns to the mode
 picker. **Home** and either front bumper return to CTU. The three speaker
@@ -36,9 +37,8 @@ controller, run `journalctl --user -u pepper-ctu-mode.service -f`.
 The current [CTU demo](robot/onboard/ctu_demo_pkg/) and [LLM app](robot/onboard/fel_receptionist_pkg/) are both tracked as editable, deployable packages.
 [Build and recovery instructions](robot/onboard/LLM.md).
 
-### Pepper microphones in Modes C, D and E
+### Pepper microphones in all three tablet modes
 
-Select **Mode C**, **Mode D** or **Mode E** and wait for the blue circle to pulse before speaking.
 The Pi captures Pepper’s four synchronized 16 kHz μ-law channels over SSH, estimates
 background noise separately on each, and crossfades toward the channel with
 the strongest speech-band contrast. It starts on front-right, applies spectral
@@ -46,7 +46,7 @@ noise reduction and bounded gain, and publishes one 16 kHz LiveKit track.
 The agent’s audio track supplies the echo cancellation reference. None of these modes
 opens the USB microphone. A stalled stream triggers reconnection.
 
-The controller adds `docker/docker-compose.pepper-mic.yml` only for C, D and E.
+The controller adds `docker/docker-compose.pepper-mic.yml` for all tablet sessions.
 It needs the Pi user’s existing `~/.ssh/pepper` key and a verified entry for
 `PEPPER_SSH_HOST` in `~/.ssh/known_hosts`. Both files are mounted read-only.
 Check `docker compose --env-file .env -f docker/docker-compose.yml logs -f user-client`
@@ -65,7 +65,7 @@ at the cost of some playback delay. It does not accumulate per reply.
 
 In any mode, tap **Live details** under **End** to see the latest
 completed transcripts, speaking state, recent tools, mic level, queue and
-model response gap. Modes C, D and E also show the selected Pepper mic and speaker
+model response gap. All three modes also show the selected Pepper mic and speaker
 underruns. The gap measures model speech onset, before speaker playback.
 The panel polls every 400 ms while open. **Hide details** clears the screen
 and stops polling. Each conversation starts with details hidden. Anyone
@@ -92,7 +92,7 @@ tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
 - `speaker_voice_onset` marks the first voiced frame after a pause at the
   Pi’s SSH pipe. `bridge_ms` covers the local frame handoff. Neither event
   measures acoustic playback at the robot. Look for `speaker_frame_gap`
-  and `speaker_write_stall` when investigating stutter. In Modes C, D and E,
+  and `speaker_write_stall` when investigating stutter. The event
   `speaker_underrun` means Pepper’s PulseAudio stream ran out of samples.
   Compare it with `mic_gap` and `since_voice_ms` to distinguish a shared
   network stall from an idle period. `speaker_drain_estimate` is an estimate,
@@ -107,7 +107,7 @@ tail -n +1 -f "$latest" | jq --unbuffered -c 'select(.event != "mic_capture")'
 
 From the repository root, copy `.env_example` to `.env` on first setup. Set
 `OPENAI_API_KEY` to a key with access to the voice and backend models.
-Set `USER_MIC_DEVICE` to the USB input device name (default `DJI`).
+For standalone operation, set `USER_MIC_DEVICE` to the USB input device name (default `DJI`).
 Set `PEPPER_SSH_HOST` and `PEPPER_QI_URL` to the same Pepper, and configure
 `PEPPER_SSH_USER` and `PEPPER_SSH_PASSWORD` for speaker playback. The
 `bridge` service needs the Pi’s local NAOqi SDK and library paths mounted
@@ -125,9 +125,8 @@ microphone, and prints capture levels and worker and playback events. Press
 Ctrl+C to stop the conversation. Run the same script for the next visitor.
 
 After the first audio frame appears, say “Hello Pepper, can you wave to me?” into the Pi microphone. Listen for
-the reply from Pepper and watch for the wave. The agent log should show
-`gesture=Hey_1 outcome=completed` when the bridge finishes
-the movement. Spoken conversation can continue if the bridge is offline.
+the reply from Pepper and watch for the wave. Look for `gesture_result` with
+`outcome=completed` when the bridge finishes the movement. Spoken conversation can continue if the bridge is offline.
 
 Stop the stack with `docker compose --env-file .env -f docker/docker-compose.yml down`.
 
@@ -147,15 +146,15 @@ Each seven-second take goes to OpenAI for transcription once per selected mic. A
 |---|---|
 | `agent` | [GPT Live voice worker and gesture tool](voice-agent/src/agent_gpt_live.py) |
 | `livekit`, `orchestrator`, `dispatcher` | Host the room, issue participant tokens, and dispatch the worker |
-| `user-client` | Capture the Pi microphone and use the agent audio track for echo cancellation |
+| `user-client` | Capture the selected microphone and use the agent audio track for echo cancellation |
 | `audio-bridge` | Forward agent audio to Pepper over SSH and play it with paplay |
 | `bridge` | Run Pepper animations through NAOqi |
 | `tablet-server` | Serve Pepper’s tablet UI |
 
-The worker defaults to `gpt-live-1.1` and the `marin` voice. Modes A–C use `gpt-5.6-sol`
+The worker defaults to `gpt-live-1.1` and the `marin` voice. Mode C uses `gpt-5.6-sol`
 with reasoning disabled for delegated tools. Mode C independently uses
-`gpt-6.2-sol` for spontaneous gestures. Modes D and E fix their backend at `gpt-6.2-sol`
-with low reasoning effort. Backend overrides apply only to Modes A–C. The corresponding settings are `GPT_LIVE_MODEL`,
+`gpt-6.2-sol` for spontaneous gestures. Modes F and G fix their backend at `gpt-6.2-sol`
+with low reasoning effort. Backend overrides apply only to Mode C. The corresponding settings are `GPT_LIVE_MODEL`,
 `GPT_LIVE_VOICE`, and `GPT_LIVE_BACKEND_MODEL`. It starts in Czech and
 follows the visitor’s language. [OpenAI model](https://developers.openai.com/api/docs/models/gpt-live-1.1) · [LiveKit integration](https://docs.livekit.io/agents/models/realtime/gpt-live/)
 

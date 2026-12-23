@@ -18,6 +18,7 @@ from conversation_events import observe, observe_duplex
 import mode_c_prompts
 import mode_d_prompts
 import mode_e_catalog
+import mode_f
 from body_controller import BodyController, MODEL, STOP, RESUME, normalized
 import session_trace
 from session_trace import trace
@@ -88,10 +89,23 @@ if any(clip["has_sound"] for clip in (BODY_CLIPS | D_CLIPS).values()):
     raise ValueError("Body controller requires silent clips")
 
 
-BACKEND_GESTURE_MODES = ("D", "E")
+# Retired presets remain importable by the historical offline simulators.
+BACKEND_GESTURE_MODES = ("D", "E", *mode_f.MODES)
+ACTIVE_MODES = ("C", *mode_f.MODES)
+
+
+def active_mode(session_id):
+    if not session_id:
+        return "C"
+    mode = session_id.partition("-")[0]
+    if mode not in ACTIVE_MODES:
+        raise ValueError("Archived or unknown Pepper mode")
+    return mode
 
 
 def backend_instructions(mode: str) -> str:
+    if mode in mode_f.MODES:
+        return mode_f.backend(mode_e_catalog.load(CATALOG_PATH), mode)
     if mode == 'E':
         return mode_e_catalog.backend(mode_e_catalog.load(CATALOG_PATH))
     if mode == 'D':
@@ -106,15 +120,17 @@ def backend_instructions(mode: str) -> str:
 
 
 class Pepper(Agent):
-    def __init__(self, model: str = 'gpt-live-1.1', mode: str = 'A') -> None:
+    def __init__(self, model: str = 'gpt-live-1.1', mode: str = 'C') -> None:
         handoff = 'generate <|SpawnThinking|>' if model == 'gpt-live-1' else 'delegate to the backend'
         instructions = VOICE_INSTRUCTIONS.format(handoff=handoff, facts=PEPPER_FACTS)
         self._mode = mode
         self._clips = D_CLIPS if mode == "D" else BODY_CLIPS
-        if mode == "E":
+        self.motion = None
+        if mode in ("E", *mode_f.MODES):
             self._clips = mode_e_catalog.load(CATALOG_PATH)
         if self._mode in BACKEND_GESTURE_MODES:
-            instructions = mode_d_prompts.VOICE.format(handoff=handoff, facts=PEPPER_FACTS)
+            voice = mode_f.VOICE if mode in mode_f.MODES else mode_d_prompts.VOICE
+            instructions = voice.format(handoff=handoff, facts=PEPPER_FACTS)
             tools = [
                 lookup_person,
                 function_tool(self.look_at_scene),
@@ -142,12 +158,16 @@ class Pepper(Agent):
 
     def start_body(self, session):
         if self._mode in BACKEND_GESTURE_MODES:
+            if self._mode in mode_f.MODES:
+                self.motion = mode_f.Motion(self._clips, self._mode, backend_model(self._mode),
+                                            self._sequence, trace)
             session.on("user_state_changed", self._user_state)
             session.on("agent_state_changed", self._speech_state)
             self.duplex_session.on("delegation_created", self._delegated)
             session.on("close", self._close_motion)
             self.duplex_session.on("openai_server_event_received", self._visitor_input)
-            trace("gesture_policy", version="backend-v1", clips=len(self._clips),
+            trace("gesture_policy", version="isolated-v1" if self.motion else "backend-v1",
+                  mode=self._mode, clips=len(self._clips),
                   automatic_clips=sum(c.get("automatic", True) for c in self._clips.values()),
                   model=backend_model(self._mode))
         if self._mode_c:
@@ -157,36 +177,63 @@ class Pepper(Agent):
 
     def _user_state(self, event):
         if event.new_state == "speaking":
+            if self.motion:
+                self.motion.cancel()
+                if self._speaking:
+                    self._visitor = ""
             self._animate_reply = True
             self._turn += 1
 
     def _delegated(self, event):
         # A foreground task already owns this turn, including its spoken result.
         self._animate_reply = False
+        if self.motion:
+            self.motion.cancel()
+            self._turn += 1
         if event.source == "model":
             self._automatic_turn = None
 
     def _speech_state(self, event):
         self._speaking = event.new_state == "speaking"
         if self._speaking and self._animate_reply:
-            self._animate_reply = False
-            if self._still or self._closed or self._busy():
-                trace("motion_skip", reason="disabled" if self._still or self._closed else "busy")
-                return
-            try:
-                self._automatic_turn = self._turn
-                self.duplex_session.delegate(mode_d_prompts.ON_SPEECH)
-            except llm.RealtimeError as exc:
-                self._automatic_turn = None
-                trace("motion_skip", reason="delegation_unavailable", detail=str(exc))
+            self._start_expression()
         if event.old_state == "speaking" and not self._speaking:
+            if self.motion:
+                self.motion.cancel()
+                if self._animate_reply:  # A visitor has already begun the next turn.
+                    return
             self._turn += 1
             self._visitor = ""
 
+    def _start_expression(self):
+        self._animate_reply = False
+        if self._still or self._closed or self._busy():
+            trace("motion_skip", reason="disabled" if self._still or self._closed else "busy")
+            return
+        if self.motion:
+            recent = [name for name, state in self._history if state.endswith(": completed.")]
+            self.motion.start(self._turn, self._visitor, recent[-3:])
+            return
+        try:
+            self._automatic_turn = self._turn
+            self.duplex_session.delegate(mode_d_prompts.ON_SPEECH)
+        except llm.RealtimeError as exc:
+            self._automatic_turn = None
+            trace("motion_skip", reason="delegation_unavailable", detail=str(exc))
+
     def _close_motion(self, *_):
         self._closed = True
+        if self.motion:
+            self.motion.close()
 
     def _visitor_input(self, event):
+        if self.motion and event.get("type") == "session.output_transcript.delta":
+            self.motion.opening = (self.motion.opening + (event.get("delta") or ""))[:200]
+            # Live transcripts often lead playout by a few hundred milliseconds.
+            # Start selecting early, but _sequence still requires active speech.
+            if (self._animate_reply and not self._speaking and self._visitor.strip()
+                    and any(c.isalnum() for c in self.motion.opening)):
+                self._start_expression()
         if event.get("type") != "session.input_transcript.delta":
             return
         self._visitor = (self._visitor + (event.get("delta") or ""))[-300:]
@@ -199,6 +246,8 @@ class Pepper(Agent):
             return
         self._visitor = ""
         self._turn += 1
+        if self.motion:
+            self.motion.cancel()
         trace("motion_still", enabled=self._still)
 
     async def look_at_scene(self, question: str) -> str:
@@ -227,15 +276,18 @@ class Pepper(Agent):
 
     async def play_sequence(self, gesture: str, follow_up: str = "") -> str:
         """Play one silent clip by ID. Optionally add a second ID for the next beat of speech."""
+        return await self._sequence(gesture, follow_up, automatic_turn=self._automatic_turn)
+
+    async def _sequence(self, gesture, follow_up, *, automatic_turn):
         if gesture not in self._clips or (follow_up and follow_up not in self._clips):
             return "Unsupported gesture. No movement requested."
-        automatic = self._automatic_turn is not None
-        if self._mode == "E":
+        automatic = automatic_turn is not None
+        if self._mode in ("E", *mode_f.MODES):
             if (automatic or follow_up) and not self._clips[gesture]["automatic"]:
                 return "Movement skipped. This clip requires an explicit request and plays alone."
             if follow_up and not self._clips[follow_up]["automatic"]:
                 return "Movement skipped. A follow-up must be a conversational clip."
-        stale = automatic and (not self._speaking or self._automatic_turn != self._turn)
+        stale = automatic and (not self._speaking or automatic_turn != self._turn)
         if self._closed or self._still or stale:
             return "Movement skipped. Do not retry."
         index = len(self._history)
@@ -376,7 +428,7 @@ async def entrypoint(ctx: JobContext) -> None:
     # visitor identity and must never inherit the previous mode or trace.
     selected_session = ctx.job.metadata or os.getenv('PEPPER_LLM_SESSION', '')
     session_trace.SESSION = selected_session
-    mode = selected_session.partition('-')[0] or 'A'
+    mode = active_mode(selected_session)
     identity = os.getenv('USER_IDENTITY', 'user')
     backend = backend_model(mode)
     session = AgentSession(llm=create_model(mode))

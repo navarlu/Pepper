@@ -8,6 +8,7 @@ import time
 log = logging.getLogger("ctu-mode.details")
 KEY = "FEL/LLM/Details"
 READ_LIMIT = 65536
+SEQUENCE_PREFIXES = ("D-", "E-", "F-", "G-")
 
 
 class Details:
@@ -67,12 +68,12 @@ class Details:
                         rows.append(dict(tool, gesture=str(args["follow_up"])[:40]))
             self.data["tools"] = (rows + self.data["tools"])[:3]
         elif event == "tool_end":
-            # One Mode D or E call can request two clips. Each gets its own later playback result.
+            # One gesture call can request two clips. Each gets its own later playback result.
             status = item.get("status")
             for tool in self.data["tools"]:
                 if tool["id"] != item.get("call_id") or tool["status"] != "running":
                     continue
-                if tool.get("gesture") and self.request.startswith(("D-", "E-")):
+                if tool.get("gesture") and self.request.startswith(SEQUENCE_PREFIXES):
                     result = str(item.get("result") or "").lower()
                     if "skipped" in result or "unsupported" in result:
                         status = "skipped"
@@ -81,7 +82,7 @@ class Details:
                 tool.update(status=status, ms=item.get("duration_ms"))
         elif event == "gesture_result":
             for tool in self.data["tools"]:
-                if self.request.startswith(("D-", "E-")) and tool["status"] not in ("running", "pending"):
+                if self.request.startswith(SEQUENCE_PREFIXES) and tool["status"] not in ("running", "pending"):
                     continue
                 if tool.get("gesture") == item.get("gesture"):
                     tool.update(status=item.get("outcome"), ms=item.get("duration_ms"))
